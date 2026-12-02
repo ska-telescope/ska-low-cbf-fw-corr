@@ -158,7 +158,7 @@ entity corr_ct1_readout_v80 is
         o_sof   : out std_logic; -- start of frame for a particular set of 4 virtual channels.
         o_sofFull : out std_logic; -- start of a full frame, i.e. 283 ms of data.
         o_readoutData : out t_slv_32_arr(11 downto 0);  -- 32 bits per virtual channel, consisting of 8+8 bit complex values with 2 polarisations
-        o_meta_delays         : out t_CT1_META_delays_arr(11 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly, poly_valid (std_logic)
+        o_meta_delays         : out t_CT1_META_delays_arr(11 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly, poly_exists (std_logic)
         o_meta_RFIThresholds  : out t_slv_32_arr(11 downto 0);
         o_meta_integration    : out std_logic_vector(31 downto 0);
         o_meta_ctFrame        : out std_logic_vector(1 downto 0); 
@@ -185,7 +185,7 @@ entity corr_ct1_readout_v80 is
         -- Flag an error; we were asked to start reading but we haven't finished reading the previous frame.
         o_readOverflow : out std_logic;     -- Pulses high in the shared_clk domain.
         o_Unexpected_rdata : out std_logic; -- data was returned from the HBM that we didn't expect (i.e. no read request was put in for it)
-        o_dataMissing : out std_logic;      -- Read from a HBM address that we haven't written data to. Most reads are 8 beats = 8*64 = 512 bytes, so this will go high 16 times per missing LFAA packet.
+        o_dataMissing : out std_logic;      -- Pulses once per SPS packet per virtual channel that was read out with no data in the HBM. Only pulses for virtual channels that have a polynomial programmed.
         o_bad_readstart : out std_logic;    -- read start occured prior to delay calculation finishing for the previous read.
         o_dFIFO_underflow : out std_logic_vector(11 downto 0); -- Read of output fifos but they were empty
         -- Debug data

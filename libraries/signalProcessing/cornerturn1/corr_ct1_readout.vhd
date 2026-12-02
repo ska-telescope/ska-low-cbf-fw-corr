@@ -150,7 +150,7 @@ entity corr_ct1_readout is
         o_sofFull : out std_logic; -- start of a full frame, i.e. 283 ms of data.
         o_readoutData : out t_slv_32_arr(3 downto 0);
         
-        o_meta_delays : out t_CT1_META_delays_arr(3 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly (std_logic)
+        o_meta_delays : out t_CT1_META_delays_arr(3 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly, poly_exists (std_logic)
         o_meta_RFIThresholds  : out t_slv_32_arr(3 downto 0);
         o_meta_integration    : out std_logic_vector(31 downto 0);
         o_meta_ctFrame        : out std_logic_vector(1 downto 0); 
@@ -171,7 +171,7 @@ entity corr_ct1_readout is
         -- Flag an error; we were asked to start reading but we haven't finished reading the previous frame.
         o_readOverflow : out std_logic;     -- Pulses high in the shared_clk domain.
         o_Unexpected_rdata : out std_logic; -- data was returned from the HBM that we didn't expect (i.e. no read request was put in for it)
-        o_dataMissing : out std_logic;      -- Read from a HBM address that we haven't written data to. Most reads are 8 beats = 8*64 = 512 bytes, so this will go high 16 times per missing LFAA packet.
+        o_dataMissing : out std_logic;      -- Pulses once per SPS packet per virtual channel that was read out with no data in the HBM. Only pulses for virtual channels that have a polynomial programmed.
         o_bad_readstart : out std_logic;    -- read start occured prior to delay calculation finishing for the previous read.
         o_dFIFO_underflow : out std_logic_vector(3 downto 0); -- Read of output fifos but they were empty
         -- Debug data
@@ -1982,6 +1982,7 @@ begin
                 o_meta_delays(0).HoffsetP <= delayFIFO_dout(0)(95 downto 64);
                 o_meta_delays(0).VoffsetP <= delayFIFO_dout(0)(127 downto 96);
                 o_meta_delays(0).bad_poly <= delayFIFO_dout(0)(128);
+                o_meta_delays(0).poly_exists <= delayFIFO_dout(0)(129);
                 o_meta_RFIthresholds(0) <= RFI_threshold(0);  -- Only assign this here (on readoutStartDel(27)), so it is stable for the full frame for a particular virtual channel.
                 poly_valid_readout(0) <= delayFIFO_dout(0)(129);
                 
@@ -1990,6 +1991,7 @@ begin
                 o_meta_delays(1).HoffsetP <= delayFIFO_dout(1)(95 downto 64);
                 o_meta_delays(1).VoffsetP <= delayFIFO_dout(1)(127 downto 96);
                 o_meta_delays(1).bad_poly <= delayFIFO_dout(1)(128);
+                o_meta_delays(1).poly_exists <= delayFIFO_dout(1)(129);
                 o_meta_RFIthresholds(1) <= RFI_threshold(1);
                 poly_valid_readout(1) <= delayFIFO_dout(1)(129);
                 
@@ -1998,6 +2000,7 @@ begin
                 o_meta_delays(2).HoffsetP <= delayFIFO_dout(2)(95 downto 64);
                 o_meta_delays(2).VoffsetP <= delayFIFO_dout(2)(127 downto 96);
                 o_meta_delays(2).bad_poly <= delayFIFO_dout(2)(128);
+                o_meta_delays(2).poly_exists <= delayFIFO_dout(2)(129);
                 o_meta_RFIthresholds(2) <= RFI_threshold(2);
                 poly_valid_readout(2) <= delayFIFO_dout(2)(129);
                 
@@ -2006,6 +2009,7 @@ begin
                 o_meta_delays(3).HoffsetP <= delayFIFO_dout(3)(95 downto 64);
                 o_meta_delays(3).VoffsetP <= delayFIFO_dout(3)(127 downto 96);
                 o_meta_delays(3).bad_poly <= delayFIFO_dout(3)(128);
+                o_meta_delays(3).poly_exists <= delayFIFO_dout(3)(129);
                 o_meta_RFIthresholds(3) <= RFI_threshold(3);
                 poly_valid_readout(3) <= delayFIFO_dout(3)(129);
                 
@@ -2024,24 +2028,28 @@ begin
                     o_meta_delays(0).HoffsetP <= delayFIFO_dout(0)(95 downto 64);
                     o_meta_delays(0).VoffsetP <= delayFIFO_dout(0)(127 downto 96);
                     o_meta_delays(0).bad_poly <= delayFIFO_dout(0)(128);
+                    o_meta_delays(0).poly_exists <= delayFIFO_dout(0)(129);
                        
                     o_meta_delays(1).HDeltaP <= delayFIFO_dout(1)(31 downto 0);
                     o_meta_delays(1).VDeltaP <= delayFIFO_dout(1)(63 downto 32);
                     o_meta_delays(1).HoffsetP <= delayFIFO_dout(1)(95 downto 64);
                     o_meta_delays(1).VoffsetP <= delayFIFO_dout(1)(127 downto 96);
                     o_meta_delays(1).bad_poly <= delayFIFO_dout(1)(128);
+                    o_meta_delays(1).poly_exists <= delayFIFO_dout(1)(129);
                     
                     o_meta_delays(2).HDeltaP <= delayFIFO_dout(2)(31 downto 0);
                     o_meta_delays(2).VDeltaP <= delayFIFO_dout(2)(63 downto 32);
                     o_meta_delays(2).HoffsetP <= delayFIFO_dout(2)(95 downto 64);
                     o_meta_delays(2).VoffsetP <= delayFIFO_dout(2)(127 downto 96);
                     o_meta_delays(2).bad_poly <= delayFIFO_dout(2)(128);
+                    o_meta_delays(2).poly_exists <= delayFIFO_dout(2)(129);
                     
                     o_meta_delays(3).HDeltaP <= delayFIFO_dout(3)(31 downto 0);
                     o_meta_delays(3).VDeltaP <= delayFIFO_dout(3)(63 downto 32);
                     o_meta_delays(3).HoffsetP <= delayFIFO_dout(3)(95 downto 64);
                     o_meta_delays(3).VoffsetP <= delayFIFO_dout(3)(127 downto 96);
                     o_meta_delays(3).bad_poly <= delayFIFO_dout(3)(128);
+                    o_meta_delays(3).poly_exists <= delayFIFO_dout(3)(129);
                     
                     packetsRemaining <= packetsRemaining_minus1;
                     firstPacket <= '0';

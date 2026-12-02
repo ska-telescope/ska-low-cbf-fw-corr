@@ -205,7 +205,7 @@ entity corr_ct1_top is
         o_sof     : out std_logic;   -- Start of frame, occurs for every new set of channels.
         o_sofFull : out std_logic; -- Start of a full frame, i.e. 128 LFAA packets worth for all virtual channels.
         o_data    : out t_slv_32_arr(23 downto 0);  -- each 32-bit value has real in bits 15:0, imaginary in bits 31:16 
-        o_meta_delays         : out t_CT1_META_delays_arr(11 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly (std_logic)
+        o_meta_delays         : out t_CT1_META_delays_arr(11 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly, poly_exists (std_logic)
         o_meta_RFIThresholds  : out t_slv_32_arr(11 downto 0);
         o_meta_integration    : out std_logic_vector(31 downto 0);
         o_meta_ctFrame        : out std_logic_vector(1 downto 0);
@@ -472,6 +472,8 @@ architecture Behavioral of corr_ct1_top is
     signal poly_dbg0, poly_dbg1 : std_logic_vector(31 downto 0);
     
     signal meta_delays_v80_int : t_CT1_META_delays_arr(11 downto 0);
+    -- U55 equivalent of meta_delays_v80_int; needed because the output port o_meta_delays cannot be read back.
+    signal meta_delays_u55_int : t_CT1_META_delays_arr(3 downto 0);
     signal meta_virtualChannel_int : std_logic_Vector(11 downto 0);
     signal validOut_del1 : std_logic := '0';
     signal sof_hold, sof_int_del1 : std_logic := '0';
@@ -1535,7 +1537,7 @@ begin
             -- The delay through the flattening filter means that o_metaXX will change before o_valid by up to about 30 clocks.
             -- But o_metaXX is only sampled by the filterbank at the start of a packet (i.e. once every 4096 clocks)
             -- So it is ok for it to change ~30 clocks earlier.
-            o_meta_delays         => o_meta_delays(3 downto 0), -- out t_CT1_META_delays_arr(3 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly (std_logic)
+            o_meta_delays         => meta_delays_u55_int, -- out t_CT1_META_delays_arr(3 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly, poly_exists (std_logic)
             o_meta_RFIThresholds  => o_meta_RFIThresholds(3 downto 0),  -- out t_slv_32_arr(3 downto 0);
             o_meta_integration    => o_meta_integration,        -- out (31:0);
             o_meta_ctFrame        => o_meta_ctFrame,            -- out (1:0); 
@@ -1556,7 +1558,7 @@ begin
             -- Flag an error; we were asked to start reading but we haven't finished reading the previous frame.
             o_readOverflow => readOverflow,       -- out std_logic -- pulses high in the shared_clk domain.
             o_Unexpected_rdata => open,   -- out std_logic -- data was returned from the HBM that we didn't expect (i.e. no read request was put in for it)
-            o_dataMissing => dataMissing, -- out std_logic -- Read from a HBM address that we haven't written data to. Most reads are 8 beats = 8*64 = 512 bytes, so this will go high 16 times per missing LFAA packet.
+            o_dataMissing => dataMissing, -- out std_logic -- Pulses once per SPS packet per virtual channel that was read out with no data in the HBM. Only pulses for virtual channels that have a polynomial programmed.
             o_dbg_vec   => dbg_vec,       -- out std_logic_vector(255 downto 0);
             o_dbg_valid => dbg_vec_valid,  -- out std_logic
             o_dFIFO_underflow => config_ro.dFIFO_underflow(3 downto 0), -- out (3:0); Read of output fifos but they were empty
@@ -1585,7 +1587,7 @@ begin
                         total_channels_in_frame <= (others => '0');
                         total_poly_exists <= (others => '0');
                         total_bad_poly <= (others => '0');
-                        config_ro.total_channels_readout <= total_channels_in_frame; -- count of virtual channels sent to the filterbank in the previous frame (always a multiple of 12)
+                        config_ro.total_channels_readout <= total_channels_in_frame; -- count of virtual channels sent to the filterbank in the previous frame (always a multiple of 4)
                         config_ro.total_poly_exists <= total_poly_exists; -- count of poly existed in the previous frame
                         config_ro.total_bad_poly <= total_bad_poly;  -- count of poly existed but was bad in the previous frame
                     end if;
@@ -1594,8 +1596,8 @@ begin
                     sof_hold <= '0';
                     total_channels_in_frame <= std_logic_vector(unsigned(total_channels_in_frame) + 4);
                     for i in 0 to 3 loop
-                        poly_exists(i) <= meta_delays_v80_int(i).poly_exists;
-                        bad_poly(i) <= meta_delays_v80_int(i).bad_poly;
+                        poly_exists(i) <= meta_delays_u55_int(i).poly_exists;
+                        bad_poly(i) <= meta_delays_u55_int(i).bad_poly;
                     end loop;
                     poly_count <= "0100";  -- count through the 4 bits in poly_exists, 
                 elsif poly_count /= "0000" then
@@ -1613,6 +1615,7 @@ begin
             end if;
         end process;        
         
+        o_meta_delays(3 downto 0) <= meta_delays_u55_int;
         config_ro.mismatch_set(11 downto 4) <= (others => '0');
         readoutData(11 downto 4) <= (others => (others => '0'));
         -- Second interface, only used for the v80 version
@@ -1725,7 +1728,7 @@ begin
             -- The delay through the flattening filter means that o_metaXX will change before o_valid by up to about 30 clocks.
             -- But o_metaXX is only sampled by the filterbank at the start of a packet (i.e. once every 4096 clocks)
             -- So it is ok for it to change ~30 clocks earlier.
-            o_meta_delays         => meta_delays_v80_int,         -- out t_CT1_META_delays_arr(11 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly (std_logic)
+            o_meta_delays         => meta_delays_v80_int,         -- out t_CT1_META_delays_arr(11 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly, poly_exists (std_logic)
             o_meta_RFIThresholds  => o_meta_RFIThresholds,  -- out t_slv_32_arr(11 downto 0);
             o_meta_integration    => o_meta_integration,    -- out std_logic_vector(31 downto 0);
             o_meta_ctFrame        => o_meta_ctFrame,        -- out std_logic_vector(1 downto 0); 
@@ -1752,7 +1755,7 @@ begin
             -- Flag an error; we were asked to start reading but we haven't finished reading the previous frame.
             o_readOverflow => readOverflow,       -- out std_logic -- pulses high in the shared_clk domain.
             o_Unexpected_rdata => open,   -- out std_logic -- data was returned from the HBM that we didn't expect (i.e. no read request was put in for it)
-            o_dataMissing => dataMissing, -- out std_logic -- Read from a HBM address that we haven't written data to. Most reads are 8 beats = 8*64 = 512 bytes, so this will go high 16 times per missing LFAA packet.
+            o_dataMissing => dataMissing, -- out std_logic -- Pulses once per SPS packet per virtual channel that was read out with no data in the HBM. Only pulses for virtual channels that have a polynomial programmed.
             o_dbg_vec   => dbg_vec,       -- out std_logic_vector(255 downto 0);
             o_dbg_valid => dbg_vec_valid,  -- out std_logic
             o_dFIFO_underflow => config_ro.dFIFO_underflow, --  out (11:0); Read of output fifos but they were empty
