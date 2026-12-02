@@ -149,6 +149,7 @@ package DSP_top_pkg is
         HOffsetP       : std_logic_vector(31 downto 0);
         VOffsetP       : std_logic_vector(31 downto 0);
         bad_poly       : std_logic;
+        poly_exists    : std_logic;
     end record;
     type t_CT1_META_delays_arr is array (integer range <>) of t_CT1_META_delays;
     

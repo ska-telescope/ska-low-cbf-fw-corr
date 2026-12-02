@@ -474,6 +474,11 @@ architecture Behavioral of corr_ct1_top is
     signal meta_delays_v80_int : t_CT1_META_delays_arr(11 downto 0);
     signal meta_virtualChannel_int : std_logic_Vector(11 downto 0);
     signal validOut_del1 : std_logic := '0';
+    signal sof_hold, sof_int_del1 : std_logic := '0';
+    
+    signal total_channels_in_frame, total_poly_exists, total_bad_poly : std_logic_vector(15 downto 0) := (others => '0');
+    signal poly_count : std_logic_vector(3 downto 0) := "0000";
+    signal poly_exists, bad_poly : std_logic_vector(11 downto 0) := x"000";
     
 begin
     
@@ -1567,6 +1572,47 @@ begin
             o_mismatch_set => config_ro.mismatch_set(3 downto 0),   -- out (3:0);
             i_reset_mismatch => config_rw.reset_mismatch -- in std_logic        
         );
+        
+        process(i_shared_clk)
+        begin
+            if rising_edge(i_shared_clk) then
+                validOut_del1 <= validOut;
+                
+                sof_int_del1 <= sof_int; -- del 1 clock so it aligns with sofFull_int
+                if sof_int_del1 = '1' then
+                    sof_hold <= '1';
+                    if sofFull_int = '1' then
+                        total_channels_in_frame <= (others => '0');
+                        total_poly_exists <= (others => '0');
+                        total_bad_poly <= (others => '0');
+                        config_ro.total_channels_readout <= total_channels_in_frame; -- count of virtual channels sent to the filterbank in the previous frame (always a multiple of 12)
+                        config_ro.total_poly_exists <= total_poly_exists; -- count of poly existed in the previous frame
+                        config_ro.total_bad_poly <= total_bad_poly;  -- count of poly existed but was bad in the previous frame
+                    end if;
+                    poly_count <= "0000";
+                elsif validOut = '1' and validOut_del1 = '0' and sof_hold = '1' then
+                    sof_hold <= '0';
+                    total_channels_in_frame <= std_logic_vector(unsigned(total_channels_in_frame) + 4);
+                    for i in 0 to 3 loop
+                        poly_exists(i) <= meta_delays_v80_int(i).poly_exists;
+                        bad_poly(i) <= meta_delays_v80_int(i).bad_poly;
+                    end loop;
+                    poly_count <= "0100";  -- count through the 4 bits in poly_exists, 
+                elsif poly_count /= "0000" then
+                    poly_count <= std_logic_vector(unsigned(poly_count) - 1);
+                    poly_exists(3 downto 0) <= '0' & poly_exists(3 downto 1);
+                    bad_poly(3 downto 0) <= '0' & bad_poly(3 downto 1);
+                    if poly_exists(0) = '1' then
+                        total_poly_exists <= std_logic_vector(unsigned(total_poly_exists) + 1);
+                    end if;
+                    if poly_exists(0) = '1' and bad_poly(0) = '1' then
+                        total_bad_poly <= std_logic_vector(unsigned(total_bad_poly) + 1);
+                    end if;
+                end if;
+                
+            end if;
+        end process;        
+        
         config_ro.mismatch_set(11 downto 4) <= (others => '0');
         readoutData(11 downto 4) <= (others => (others => '0'));
         -- Second interface, only used for the v80 version
@@ -1575,7 +1621,7 @@ begin
         m02_axi_ar.len <= (others => '0');
         m02_axi_rready <= '1';
         -- Outputs 11:4 are only used in the v80 version        
-        o_meta_delays(11 downto 4) <= (others => (HDeltaP => (others => '0'), VDeltaP => (others => '0'), HoffsetP => (others => '0'), VOffsetP => (others => '0'), bad_poly => '0'));
+        o_meta_delays(11 downto 4) <= (others => (HDeltaP => (others => '0'), VDeltaP => (others => '0'), HoffsetP => (others => '0'), VOffsetP => (others => '0'), bad_poly => '0', poly_exists => '0'));
         o_meta_RFIThresholds(11 downto 4) <= (others => (others => '0'));
         o_meta_valid(11 downto 4) <= (others => '0');
         
@@ -1673,7 +1719,7 @@ begin
             -- Data output to the filterbanks
             -- FB_clk  => FB_clk,  -- in std_logic; Interface runs off shared_clk
             o_sof   => sof_int,   -- out std_logic; start of frame.
-            o_sofFull => sofFull_int, -- out std_logic; -- start of a full frame, i.e. 283 ms of data.
+            o_sofFull => sofFull_int, -- out std_logic; -- start of a full frame, i.e. 283 ms of data. One clock behind o_sof
             o_readoutData => readoutData, -- t_slv_32_arr(11 downto 0);
             -- No need to delay the meta data to align with o_data0, o_valid
             -- The delay through the flattening filter means that o_metaXX will change before o_valid by up to about 30 clocks.
@@ -1748,6 +1794,39 @@ begin
                     config_ro.vc10_delay <= meta_delays_v80_int(10).HDeltaP;
                     config_ro.vc11_delay <= meta_delays_v80_int(11).HDeltaP;
                 end if;
+                
+                sof_int_del1 <= sof_int; -- del 1 clock so it aligns with sofFull_int
+                if sof_int_del1 = '1' then
+                    sof_hold <= '1';
+                    if sofFull_int = '1' then
+                        total_channels_in_frame <= (others => '0');
+                        total_poly_exists <= (others => '0');
+                        total_bad_poly <= (others => '0');
+                        config_ro.total_channels_readout <= total_channels_in_frame; -- count of virtual channels sent to the filterbank in the previous frame (always a multiple of 12)
+                        config_ro.total_poly_exists <= total_poly_exists; -- count of poly existed in the previous frame
+                        config_ro.total_bad_poly <= total_bad_poly;  -- count of poly existed but was bad in the previous frame
+                    end if;
+                    poly_count <= "0000";
+                elsif validOut = '1' and validOut_del1 = '0' and sof_hold = '1' then
+                    sof_hold <= '0';
+                    total_channels_in_frame <= std_logic_vector(unsigned(total_channels_in_frame) + 12);
+                    for i in 0 to 11 loop
+                        poly_exists(i) <= meta_delays_v80_int(i).poly_exists;
+                        bad_poly(i) <= meta_delays_v80_int(i).bad_poly;
+                    end loop;
+                    poly_count <= "1100";  -- count through the 12 bits in poly_exists, 
+                elsif poly_count /= "0000" then
+                    poly_count <= std_logic_vector(unsigned(poly_count) - 1);
+                    poly_exists(11 downto 0) <= '0' & poly_exists(11 downto 1);
+                    bad_poly(11 downto 0) <= '0' & bad_poly(11 downto 1);
+                    if poly_exists(0) = '1' then
+                        total_poly_exists <= std_logic_vector(unsigned(total_poly_exists) + 1);
+                    end if;
+                    if poly_exists(0) = '1' and bad_poly(0) = '1' then
+                        total_bad_poly <= std_logic_vector(unsigned(total_bad_poly) + 1);
+                    end if;
+                end if;
+                
             end if;
         end process;
         

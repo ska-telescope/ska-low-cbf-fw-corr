@@ -20,12 +20,14 @@ entity corr_ct1_readout_32bit is
         o_rstBusy : out std_logic;
         -- Data in from the buffer
         i_data : in std_logic_vector(511 downto 0); --
+        i_missing : in std_logic;
         -- data in from the FIFO that shadows the buffer
         i_rdOffset : in std_logic_vector(3 downto 0);  -- Sample offset in the 512 bit word; 0 = use all 16 samples, "01" = Skip first sample, "10" = ... ; Only used on the first 512 bit word after i_rst.
         i_valid : in std_logic; -- should go high no more than once every 16 clocks
         o_stop  : out std_logic;
         -- data out
         o_data : out std_logic_vector(31 downto 0);
+        o_missing : out std_logic;
         o_valid : out std_logic;
         i_run : in std_logic -- should go high for a burst of 64 clocks to output a packet.
     );
@@ -34,8 +36,9 @@ end corr_ct1_readout_32bit;
 architecture Behavioral of corr_ct1_readout_32bit is
 
     signal reg512 : std_logic_vector(511 downto 0);
+    signal reg512_missing : std_logic;
     signal fifoWrDataCount : std_logic_vector(5 downto 0);
-    signal fifoDin : std_logic_vector(31 downto 0);
+    signal fifoDin : std_logic_vector(32 downto 0);
     signal fifoWrEn : std_logic;
     
     signal sampleOffset : std_logic_vector(4 downto 0);
@@ -46,6 +49,7 @@ architecture Behavioral of corr_ct1_readout_32bit is
     signal fifoRdDataCount : std_logic_vector(5 downto 0);
     signal fifoRdEn : std_logic;
     signal validCount : std_logic_vector(7 downto 0);
+    signal dataOut_int : std_logic_vector(32 downto 0);
 
 begin
     
@@ -68,12 +72,13 @@ begin
                 end if;
                 curSample <= "00000";
                 reg512 <= i_data;
+                reg512_missing <= i_missing;
             elsif curSample /= "10000" then
                 curSample <= std_logic_vector(unsigned(curSample) + 1);
                 reg512 <= x"00000000" & reg512(511 downto 32);
             end if;
             
-            fifoDin <= reg512(31 downto 0);
+            fifoDin <= reg512_missing & reg512(31 downto 0);
             if ((unsigned(curSample) >= unsigned(sampleOffset)) and (curSample /= "10000")) then
                 fifoWrEn <= '1';
             else
@@ -104,12 +109,12 @@ begin
         PROG_EMPTY_THRESH => 10,    -- DECIMAL
         PROG_FULL_THRESH => 10,     -- DECIMAL
         RD_DATA_COUNT_WIDTH => 6,   -- DECIMAL
-        READ_DATA_WIDTH => 32,      -- DECIMAL
+        READ_DATA_WIDTH => 33,      -- DECIMAL
         READ_MODE => "std",         -- String
         SIM_ASSERT_CHK => 0,        -- DECIMAL; 0=disable simulation messages, 1=enable simulation messages
         USE_ADV_FEATURES => "0404", -- String
         WAKEUP_TIME => 0,           -- DECIMAL
-        WRITE_DATA_WIDTH => 32,     -- DECIMAL
+        WRITE_DATA_WIDTH => 33,     -- DECIMAL
         WR_DATA_COUNT_WIDTH => 6    -- DECIMAL
     )
     port map (
@@ -117,7 +122,7 @@ begin
         almost_full => open,  -- 1-bit output: Almost Full: When asserted, this signal indicates that only one more write can be performed before the FIFO is full.
         data_valid => open,   -- 1-bit output: Read Data Valid: When asserted, this signal indicates that valid data is available on the output bus (dout).
         dbiterr => open,      -- 1-bit output: Double Bit Error: Indicates that the ECC decoder detected a double-bit error and data in the FIFO core is corrupted.
-        dout => o_data,       -- READ_DATA_WIDTH-bit output: Read Data: The output data bus is driven when reading the FIFO.
+        dout => dataOut_int,  -- READ_DATA_WIDTH-bit output: Read Data: The output data bus is driven when reading the FIFO.
         empty => fifoEmpty,   -- 1-bit output: Empty Flag: When asserted, this signal indicates that- the FIFO is empty.
         full => open,         -- 1-bit output: Full Flag: When asserted, this signal indicates that the FIFO is full.
         overflow => open,     -- 1-bit output: Overflow: This signal indicates that a write request (wren) during the prior clock cycle was rejected, because the FIFO is full
@@ -139,6 +144,9 @@ begin
         wr_clk => i_clk,       -- 1-bit input: Write clock: Used for write operation. wr_clk must be a free running clock.
         wr_en => fifoWrEn      -- 1-bit input: Write Enable
     );
+
+    o_data <= dataOut_int(31 downto 0);
+    o_missing <= dataOut_int(32);
 
     fifoRdEn <= i_run;
 

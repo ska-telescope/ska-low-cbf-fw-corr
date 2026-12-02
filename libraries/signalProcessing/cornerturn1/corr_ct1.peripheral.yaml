@@ -200,7 +200,32 @@ peripherals:
               width             : 32
               access_mode       : RO
               reset_value       : 0x0
-              field_description : "Count of SPS packets on the filterbank read out with no data."
+              field_description : "Count of SPS packets on the filterbank read out with no data. \
+                                   Only counts up if the virtual channel has a polynomial programmed, \
+                                   as detected by the entry is valid bit in the polynomial memory "
+    
+          - - field_name        : total_channels_readout
+              width             : 16
+              access_mode       : RO
+              reset_value       : 0x0
+              field_description : "Count of virtual channels passed to the filterbank in the most recent corner turn frame readout. \
+                                   Will always be a multiple of 4 for U55, and a multiple of 12 for the v80 version."
+          - - field_name        : total_poly_exists
+              width             : 16
+              access_mode       : RO
+              reset_value       : 0x0
+              field_description : "Total number of virtual channels read out in the most recent corner turn frame which had a polynomial programmed, \
+                                   that is, valid bit was set for at least one of the polynomials in the memory. \
+                                   This value can differ from total_channels_readout in a valid configuration if a subarray does \
+                                   not have a multiple of 4 stations, or for v80 additionally if the total number of used virtual channels \
+                                   is not a multiple of 12"
+                                   
+          - - field_name        : total_bad_poly
+              width             : 16
+              access_mode       : RO
+              reset_value       : 0x0
+              field_description : "Total number of virtual channels read out in the most recent corner turn frame which had \
+                                   a polynomial programmed, but neither polynomial was in the correct time window."
               
           - - field_name        : buffers_sent_count
               width             : 32

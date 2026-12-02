@@ -189,7 +189,8 @@ entity poly_eval is
         o_Hpol_phase : out std_logic_vector(31 downto 0);
         o_Vpol_deltaP : out std_logic_vector(31 downto 0);
         o_Vpol_phase : out std_logic_vector(31 downto 0);
-        o_bad_poly : out std_logic;
+        o_bad_poly : out std_logic;   -- Either no valid polynomial, or polynomial is not in the allowed time period
+        o_poly_valid : out std_logic; -- at least one of the polynomials had the valid bit set, regardless of whether the time was ok.
         o_valid : out std_logic;
         ----------------------------------------------------------------------
         -- Debug Data, valid on o_valid
@@ -322,7 +323,9 @@ architecture Behavioral of poly_eval is
     
     signal poly_rd_addr : std_logic_vector(19 downto 0);
     signal uptime : std_logic_vector(47 downto 0) := x"000000000000";
-    signal bad_poly : std_logic_vector(15 downto 0) := (others => '0');
+    signal bad_poly, poly_valid : std_logic_vector(15 downto 0) := (others => '0');
+    
+    signal valid_buf0_del7, valid_buf0_del6, valid_buf1_del7 : std_logic := '0';
     
 begin
     
@@ -908,6 +911,7 @@ begin
                 o_Vpol_deltaP <= Vpol_deltaP(to_integer(unsigned(vc_count)));
                 o_Vpol_phase <= Vpol_phase(to_integer(unsigned(vc_count)));
                 o_bad_poly <= bad_poly(to_integer(unsigned(vc_count)));
+                o_poly_valid <= poly_valid(to_integer(unsigned(vc_count)));
                 o_valid <= '1';
                 -- debug data
                 o_poly_result <= cur_poly_state(to_integer(unsigned(vc_count)));
@@ -982,6 +986,7 @@ begin
                 end if;
             end if;
             integration_buf0_del6 <= integration_buf0_del5;
+            valid_buf0_del6 <= valid_buf0;
             
             -- pipeline : calculate which buffer is more recent.
             if poly_fsm_del(6) = get_validity_buf0 then
@@ -997,6 +1002,8 @@ begin
                 end if;
             end if;
             buf0_ok_del7 <= buf0_ok_del6;
+            valid_buf0_del7 <= valid_buf0_del6;
+            valid_buf1_del7 <= valid_buf1_del6;
             integration_buf0_del7 <= integration_buf0_del6;
             integration_buf1_del7 <= integration_buf1_del6;
             
@@ -1029,6 +1036,11 @@ begin
                 bad_poly(to_integer(unsigned(vc_count_del(7)))) <= '1';
             end if;
             
+            if poly_fsm_del(7) = start then
+                poly_valid(15 downto 0) <= (others => '0');
+            elsif poly_fsm_del(7) = get_validity_buf1 and (valid_buf0_del7 = '1' or valid_buf1_del7 = '1') then
+                poly_valid(to_integer(unsigned(vc_count_del(7)))) <= '1';
+            end if;
             
             -----------------------------------------------------------------------------
             -- Input to the int to float conversion

@@ -158,7 +158,7 @@ entity corr_ct1_readout_v80 is
         o_sof   : out std_logic; -- start of frame for a particular set of 4 virtual channels.
         o_sofFull : out std_logic; -- start of a full frame, i.e. 283 ms of data.
         o_readoutData : out t_slv_32_arr(11 downto 0);  -- 32 bits per virtual channel, consisting of 8+8 bit complex values with 2 polarisations
-        o_meta_delays         : out t_CT1_META_delays_arr(11 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly (std_logic)
+        o_meta_delays         : out t_CT1_META_delays_arr(11 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly, poly_valid (std_logic)
         o_meta_RFIThresholds  : out t_slv_32_arr(11 downto 0);
         o_meta_integration    : out std_logic_vector(31 downto 0);
         o_meta_ctFrame        : out std_logic_vector(1 downto 0); 
@@ -273,7 +273,7 @@ architecture Behavioral of corr_ct1_readout_v80 is
     
     signal bufFIFO_din : std_logic_vector(3 downto 0);
     signal bufFIFO_dout : t_slv_4_arr(11 downto 0);
-    signal delayFIFO_dout : t_slv_129_arr(11 downto 0);
+    signal delayFIFO_dout : t_slv_130_arr(11 downto 0);
     signal bufFIFO_empty : std_logic_vector(11 downto 0);
     signal bufFIFO_rdDataCount : t_slv_11_arr(11 downto 0);
     signal bufFIFO_wrDataCount, bufFIFO2_dataCount : t_slv_11_arr(11 downto 0);
@@ -294,7 +294,7 @@ architecture Behavioral of corr_ct1_readout_v80 is
     signal ARFIFO_dinDel4, ARFIFO_dinDel5, ARFIFO_dinDel6, ARFIFO_dinDel7 : std_logic_vector(16 downto 0);
     signal ARFIFO_wrEnDel1, ARFIFO_wrEnDel2, ARFIFO_wrEnDel3, ARFIFO_wrEnDel4, ARFIFO_wrEnDel5, ARFIFO_wrEnDel6, ARFIFO_wrEnDel7 : std_logic;
     signal rdata_dvalid, rdata2_dvalid : std_logic;
-    signal bufWrData_low32bytes, bufWrData_high32bytes : std_logic_vector(255 downto 0);
+    signal bufWrData_low32bytes, bufWrData_high32bytes : std_logic_vector(256 downto 0);
     
     signal validMemWriteAddr, validMemWriteAddrDel1, validMemWriteAddrDel2 : std_logic_vector(20 downto 0);
     signal validMemWrEn, validMemWrEnDel1, validMemWrEnDel2 : std_logic;
@@ -408,7 +408,7 @@ architecture Behavioral of corr_ct1_readout_v80 is
     signal delay_valid : std_logic;
     signal delay_offset, delay_offset_inv, delay_offset_neg : std_logic_vector(11 downto 0); -- Number of whole 1080ns samples to delay by.
     
-    signal delayFIFO_din : std_logic_vector(128 downto 0);
+    signal delayFIFO_din : std_logic_vector(129 downto 0);
     signal delayFIFO_wrEn : std_logic_vector(11 downto 0);
     
     type poly_fsm_t is (start, wait_done0, wait_done1, wait_done2, check_fifos, update_vc, check_vc, done);
@@ -504,6 +504,13 @@ architecture Behavioral of corr_ct1_readout_v80 is
     signal bufCoarseDelay6_ila, bufCoarseDelay7_ila, bufCoarseDelay8_ila, bufCoarseDelay9_ila, bufCoarseDelay10_ila, bufCoarseDelay11_ila : std_logic_vector(3 downto 0);
     signal packetsRemaining_ila : std_logic_vector(7 downto 0);
     signal bufWordsRemaining0_ila, bufWordsRemaining1_ila : std_logic_vector(15 downto 0);
+    signal poly_valid : std_logic;
+    signal bufDout_high32bytes, bufDout_low32bytes : std_logic_vector(256 downto 0);
+    signal bufDout_missing : std_logic;
+    signal readoutData_int_missing, readoutData_int_missing_del1 : std_logic_vector(11 downto 0) := x"000";
+    signal missing_on_readout, poly_valid_fifo_out, poly_valid_readout : std_logic_vector(11 downto 0) := x"000";
+    signal validOut_del : std_logic;
+    signal sample_in_packet : std_logic_vector(15 downto 0) := x"0000";
     
 begin
     
@@ -1409,13 +1416,14 @@ begin
             ARFIFO_dinDel7(16) <= i_validMemReadData;
             ARFIFO_wrEnDel7 <= ARFIFO_wrEnDel6;
             
-            if i_validMemReadData = '0' and ARFIFO_wrEnDel6 = '1' then
-                -- 5 cycle latency to read the valid memory;
-                -- Read address is taken from HBM read address, valid when ARFIFO_wrEn_del1 = '1'
-                o_dataMissing <= '1'; -- we are reading from somewhere in memory that we haven't written data to.
-            else
-                o_dataMissing <= '0';
-            end if;
+            -- Now gated on poly valid
+--            if i_validMemReadData = '0' and ARFIFO_wrEnDel6 = '1' then
+--                -- 5 cycle latency to read the valid memory;
+--                -- Read address is taken from HBM read address, valid when ARFIFO_wrEn_del1 = '1'
+--                o_dataMissing <= '1'; -- we are reading from somewhere in memory that we haven't written data to.
+--            else
+--                o_dataMissing <= '0';
+--            end if;
             
         end if;
     end process;
@@ -1749,13 +1757,13 @@ begin
             PROG_EMPTY_THRESH => 10,     -- DECIMAL
             PROG_FULL_THRESH => 10,      -- DECIMAL
             RD_DATA_COUNT_WIDTH => 11,   -- DECIMAL
-            READ_DATA_WIDTH => 129,       -- DECIMAL
+            READ_DATA_WIDTH => 130,       -- DECIMAL
             READ_MODE => "fwft",         -- String
             RELATED_CLOCKS => 0,         -- DECIMAL
             SIM_ASSERT_CHK => 0,         -- DECIMAL; 0=disable simulation messages, 1=enable simulation messages
             USE_ADV_FEATURES => "0404",  -- String "404" includes read and write data counts.
             WAKEUP_TIME => 0,            -- DECIMAL
-            WRITE_DATA_WIDTH => 129,      -- DECIMAL
+            WRITE_DATA_WIDTH => 130,      -- DECIMAL
             WR_DATA_COUNT_WIDTH => 11    -- DECIMAL
         ) port map (
             almost_empty => open,     -- 1-bit output: Almost Empty
@@ -1791,6 +1799,8 @@ begin
         meta_delays(i).HoffsetP <= delayFIFO_dout(i)(95 downto 64);
         meta_delays(i).VoffsetP <= delayFIFO_dout(i)(127 downto 96);
         meta_delays(i).bad_poly <= delayFIFO_dout(i)(128);
+        meta_delays(i).poly_exists <= delayFIFO_dout(i)(129);
+        poly_valid_fifo_out(i) <= delayFIFO_dout(i)(129);
         
         -- Coarse Delay FIFO - One entry for each virtual channel per corner turn frame
         coarse_delay_fifo_inst : xpm_fifo_async
@@ -1856,6 +1866,7 @@ begin
             delayFIFO_din(95 downto 64) <= delay_Hpol_phase;
             delayFIFO_din(127 downto 96) <= delay_Vpol_phase;
             delayFIFO_din(128) <= bad_poly;
+            delayFIFO_din(129) <= poly_valid;
             --delayFIFO_din(143 downto 128) <= delay_vc;  -- Just a sanity check, fifo read and write order should be ensure that the correct virtual channel goes to the correct output
             --delayFIFO_din(151 downto 144) <= delay_packet(7 downto 0); -- packet within the corner turn frame
             if delay_valid = '1' then
@@ -1958,8 +1969,11 @@ begin
         end if;
     end process;
     
-    bufWrData_low32bytes <= axi_rdataDel2_low32bytes when selRFI_low32bytes = '0'    else x"8080808080808080808080808080808080808080808080808080808080808080";
-    bufWrData_high32bytes <= axi_rdataDel2_high32bytes when selRFI_high32bytes = '0' else x"8080808080808080808080808080808080808080808080808080808080808080";
+    bufWrData_low32bytes(255 downto 0) <= axi_rdataDel2_low32bytes when selRFI_low32bytes = '0'    else x"8080808080808080808080808080808080808080808080808080808080808080";
+    bufWrData_low32bytes(256) <= selRFI_low32bytes; -- Indicates the data was missing; used in counters of missing data at ct1 output
+    
+    bufWrData_high32bytes(255 downto 0) <= axi_rdataDel2_high32bytes when selRFI_high32bytes = '0' else x"8080808080808080808080808080808080808080808080808080808080808080";
+    bufWrData_high32bytes(256) <= selRFI_high32bytes;
     
     -- Memory to buffer data coming back from the shared memory.
     -- 8192 deep by 512 wide
@@ -1969,7 +1983,7 @@ begin
     main_buffer_first32bytes_inst : xpm_memory_sdpram
     generic map (    
         -- Common module generics
-        MEMORY_SIZE             => 2097152,        -- Total memory size in bits; 8192 x 256 = 2097152
+        MEMORY_SIZE             => 2105344,        -- Total memory size in bits; 8192 x 257 = 2105344
         MEMORY_PRIMITIVE        => "ultra",        --string; "auto", "distributed", "block" or "ultra" ;
         CLOCKING_MODE           => "common_clock", --string; "common_clock", "independent_clock" 
         MEMORY_INIT_FILE        => "none",         --string; "none" or "<filename>.mem" 
@@ -1983,12 +1997,12 @@ begin
         MEMORY_OPTIMIZATION     => "true",         --string; "true", "false" 
     
         -- Port A module generics
-        WRITE_DATA_WIDTH_A      => 256,            --positive integer
-        BYTE_WRITE_WIDTH_A      => 256,            --integer; 8, 9, or WRITE_DATA_WIDTH_A value
+        WRITE_DATA_WIDTH_A      => 257,            --positive integer
+        BYTE_WRITE_WIDTH_A      => 257,            --integer; 8, 9, or WRITE_DATA_WIDTH_A value
         ADDR_WIDTH_A            => 13,             --positive integer
     
         -- Port B module generics
-        READ_DATA_WIDTH_B       => 256,            --positive integer
+        READ_DATA_WIDTH_B       => 257,            --positive integer
         ADDR_WIDTH_B            => 13,             --positive integer
         READ_RESET_VALUE_B      => "0",            --string
         READ_LATENCY_B          => 3,              --non-negative integer
@@ -2010,15 +2024,16 @@ begin
         enb                     => '1',
         regceb                  => '1',
         addrb                   => bufRdAddr,
-        doutb                   => bufDout(255 downto 0),
+        doutb                   => bufDout_low32bytes, -- (255 downto 0),
         sbiterrb                => open,
         dbiterrb                => open
     );
+    bufDout(255 downto 0) <= bufDout_low32bytes(255 downto 0);
 
     main_buffer_second32bytes_inst : xpm_memory_sdpram
     generic map (    
         -- Common module generics
-        MEMORY_SIZE             => 2097152,        -- Total memory size in bits; 8192 x 256 = 2097152
+        MEMORY_SIZE             => 2105344,        -- Total memory size in bits; 8192 x 257 = 2105344
         MEMORY_PRIMITIVE        => "ultra",        --string; "auto", "distributed", "block" or "ultra" ;
         CLOCKING_MODE           => "common_clock", --string; "common_clock", "independent_clock" 
         MEMORY_INIT_FILE        => "none",         --string; "none" or "<filename>.mem" 
@@ -2032,12 +2047,12 @@ begin
         MEMORY_OPTIMIZATION     => "true",         --string; "true", "false" 
     
         -- Port A module generics
-        WRITE_DATA_WIDTH_A      => 256,            --positive integer
-        BYTE_WRITE_WIDTH_A      => 256,            --integer; 8, 9, or WRITE_DATA_WIDTH_A value
+        WRITE_DATA_WIDTH_A      => 257,            --positive integer
+        BYTE_WRITE_WIDTH_A      => 257,            --integer; 8, 9, or WRITE_DATA_WIDTH_A value
         ADDR_WIDTH_A            => 13,             --positive integer
     
         -- Port B module generics
-        READ_DATA_WIDTH_B       => 256,            --positive integer
+        READ_DATA_WIDTH_B       => 257,            --positive integer
         ADDR_WIDTH_B            => 13,             --positive integer
         READ_RESET_VALUE_B      => "0",            --string
         READ_LATENCY_B          => 3,              --non-negative integer
@@ -2059,12 +2074,14 @@ begin
         enb                     => '1',
         regceb                  => '1',
         addrb                   => bufRdAddr,
-        doutb                   => bufDout(511 downto 256),
+        doutb                   => bufDout_high32bytes,
         sbiterrb                => open,
         dbiterrb                => open
     );
 
-
+    bufDout(511 downto 256) <= bufDout_high32bytes(255 downto 0);
+    bufDout_missing <= bufDout_high32bytes(256) or bufDout_low32bytes(256); -- SPS data was missing for the word in bufDout
+    
     --------------------------------------------------------------------------------------------
     --------------------------------------------------------------------------------------------
     -- Evaluation of the polynomials to get the delays
@@ -2122,6 +2139,7 @@ begin
         o_Vpol_deltaP => delay_Vpol_deltaP, -- out (31:0);
         o_Vpol_phase  => delay_Vpol_phase,  -- out (31:0);
         o_bad_poly    => bad_poly,          -- out std_logic; No valid polynomial was found.
+        o_poly_valid  => poly_valid,        -- out std_logic; There was a polynomial with the valid bit set, regardless of whether it is in the allowed time frame
         o_valid       => delay_valid,       -- out std_logic
         ----------------------------------------------------------------------
         -- Debug Data, valid on o_valid
@@ -2346,7 +2364,7 @@ begin
                         sofFull <= '0';
                         rd_fsm_dbg <= "00010";
                     
-                    when rd_start => -- start of reading for a particular group of 4 channels.
+                    when rd_start => -- start of reading for a particular group of 12 channels.
                         -- wait until data is available in the buffer, and get the start address from the FIFOs
                         if bufFIFOHalfFull = "111111111111" and delayFIFO_empty = "000000000000" then -- all four fifos have plenty of data; so readout won't result in underflow.
                             sof <= '1';
@@ -2530,6 +2548,7 @@ begin
                 clockCountZero <= '1';
                 delayFIFO_rden <= "000000000000";
                 o_meta_delays <= meta_delays;
+                poly_valid_readout <= poly_valid_fifo_out;
                 o_meta_RFIThresholds <= RFI_threshold;
             elsif (unsigned(packetsRemaining) > 0) then
                 -- Changed to improve timing, was : if (unsigned(clockCount) < (unsigned(FBClocksPerPacketMinusOne))) then
@@ -2606,12 +2625,14 @@ begin
             o_rstBusy => rstBusy(i),     -- out std_logic;
             -- Data in from the buffer
             i_data => bufDout,           -- in (511:0);
+            i_missing => bufDout_missing,
             -- data in from the FIFO that shadows the buffer
             i_rdOffset => rdOffset(i),   -- in (3:0); Sample offset in the 512 bit word; 0 = use all 16 samples, "0001" = Skip first sample, "0010" = ... ; Only used on the first 512 bit word after i_rst
             i_valid    => bufRdValid(i), -- in std_logic; This should go high no more than once every 16 clocks. 64 byte input, 4 byte output, so on average 16 clocks to read each write.
             o_stop     => rdStop(i),     -- out std_logic;
             -- data out
-            o_data    => readoutData_int(i), -- out (31:0); 
+            o_data    => readoutData_int(i), -- out (31:0);
+            o_missing => readoutData_int_missing(i), -- out std_logic;
             i_run     => readPacket,         -- in std_logic; Should go high for a burst of 4096 clocks to output a packet.
             o_valid   => validOut(i)         -- out std_logic;
         );
@@ -2623,6 +2644,32 @@ begin
     o_meta_integration <= FBintegration; -- (31:0); integration in units of 849ms relative to the epoch.
     o_meta_ctFrame <= FBctFrame;
     o_meta_virtualChannel <= meta0VirtualChannel(11 downto 0); -- virtualChannel(15:0) = Virtual channels are processed in order, so this just counts.
+    
+    process(shared_clk)
+    begin
+        if rising_edge(shared_clk) then
+            -- Catch readoutData_missing on the 1st and 2049th output data sample, and increment missing count if needed
+            -- 2048 samples per SPS packet, so this counts up by one for each missing per SPS packet
+            -- Only count if the polynomial was set - but count regardless of whether the polynomial was in the correct time range
+            validOut_del <= validOut(0);
+            readoutData_int_missing_del1 <= readoutData_int_missing;
+            if validOut(0) = '1' and validOut_del = '0' then
+                sample_in_packet <= x"0001";
+            elsif validOut(0) = '1' then
+                sample_in_packet <= std_logic_vector(unsigned(sample_in_packet) + 1);
+            end if;
+            if unsigned(sample_in_packet) = 1 or unsigned(sample_in_packet) = 2049 then
+                missing_on_readout <= readoutData_int_missing_del1 and poly_valid_readout; -- both 12 bits wide
+            else -- cycle through all the valid bits, counting up on bit 0
+                missing_on_readout(11 downto 0) <= '0' & missing_on_readout(11 downto 1);
+            end if;
+            
+            -- send all the missing bits as a toggle to the counter in the next level up
+            o_dataMissing <= missing_on_readout(0);
+            
+        end if;
+    end process;
+    
     
     ----------------------------------------------------------------
     -- Check output against meta data that can optionally be inserted in the input
