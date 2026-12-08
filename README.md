@@ -59,7 +59,6 @@ specifically mentions another license.
     * Vivado_config.py - Build project files (and bitfiles) for Vivado
   * _/vivado_ - Configuration scripts for Xilinx Vivado simulator & building
     tool
-  * _/quartus_ - Configuration scripts for Altera building tool
 
 ---
 
