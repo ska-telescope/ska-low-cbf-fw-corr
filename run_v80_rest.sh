@@ -76,6 +76,13 @@ mkdir -p output/reports/impl_1
 cp build/v80/v80_top.runs/impl_1/*.rpt output/reports/impl_1
 cp build/v80/v80_top.runs/impl_1/*.log output/reports/impl_1
 
+# NoC solution: the site of every NMU/NSU and the bandwidth requested and
+# achieved on every NoC path. Optional, because a build/ tree reused from an
+# older compile job (v80_reuse=<jobid>) does not carry it.
+if [ -f build/v80/v80_top.runs/impl_1/v80_top.ncr ]; then
+    cp build/v80/v80_top.runs/impl_1/v80_top.ncr output/reports/impl_1
+fi
+
 # Check that everything the 'output/' artifact is supposed to contain is really
 # there, before the timing check and before GitLab collects the artifact.
 # GitLab only WARNS about artifact paths that match nothing, and output/ is also
