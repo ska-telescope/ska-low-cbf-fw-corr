@@ -428,6 +428,7 @@ vivado compile v80:
       - build/v80/v80_top.runs/impl_1/v80_top.ltx
       - build/v80/v80_top.runs/impl_1/*.rpt
       - build/v80/v80_top.runs/impl_1/*.log
+      - build/v80/v80_top.runs/impl_1/v80_top.ncr
     expire_in: 90 days
     when: always
 
@@ -613,6 +614,7 @@ vivado compile v80 100g:
       - build/v80/v80_top.runs/impl_1/v80_top.ltx
       - build/v80/v80_top.runs/impl_1/*.rpt
       - build/v80/v80_top.runs/impl_1/*.log
+      - build/v80/v80_top.runs/impl_1/v80_top.ncr
     expire_in: 90 days
     when: always
 
