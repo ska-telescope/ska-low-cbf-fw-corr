@@ -727,6 +727,20 @@ set_property -dict [list READ_BANDWIDTH 4200 READ_AVERAGE_BURST 64 WRITE_BANDWID
 ## Placement of noc ports
 #######################################################################################################
 ## Placement of noc ports
+# HBM NMU placement.
+#
+# CT1 reads, the HBM ILA and the first correlator's visibility write target HBM stack 1 (hbm_st1, base + 16 GB and up), so their NMUs go on the stack 1 side (X32 and up).
+set_property LOCATION NOC_NMU_HBM2E_X40Y0 $ct1_read_1
+set_property LOCATION NOC_NMU_HBM2E_X47Y0 $ct1_read_2
+set_property LOCATION NOC_NMU_HBM2E_X48Y0 $vis_wr_0
+set_property LOCATION NOC_NMU_HBM2E_X55Y0 $hbm_ila_wr
+# CT2 writes and the first correlator's HBM read target HBM stack 0 (hbm_st0, base + 0 to 16 GB), so their NMUs go on the stack 0 side (below X32).
+set_property LOCATION NOC_NMU_HBM2E_X5Y0  $ct2_wr_0
+set_property LOCATION NOC_NMU_HBM2E_X8Y0  $ct2_wr_1
+set_property LOCATION NOC_NMU_HBM2E_X23Y0 $ct2_wr_2
+set_property LOCATION NOC_NMU_HBM2E_X26Y0 $ct2_wr_3
+set_property LOCATION NOC_NMU_HBM2E_X17Y0 $corr_rd_0
+
 # Put SPS ingest and all the packetiser NOC ports on the right hand side of SLR1
 
 #set_property LOCATION NOC_NSU512_X3Y12 $lfaa_1_nsu

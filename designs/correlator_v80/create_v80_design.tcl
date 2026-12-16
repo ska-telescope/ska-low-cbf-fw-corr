@@ -836,7 +836,7 @@ set_property used_in_simulation false [get_files  $REPO_BASE/build/v80/v80_top.s
   }
 
   set_property strategy Flow_PerfOptimized_high [get_runs synth_1]
-  set_property strategy Performance_ExtraTimingOpt [get_runs impl_1]
+  set_property strategy Performance_AggressiveExplore [get_runs impl_1]
 
   set_property -dict { used_in_synthesis false    processing_order NORMAL } [get_files *impl.xdc]
   set_property -dict { used_in_synthesis false    processing_order NORMAL } [get_files *impl.pins.xdc]
@@ -853,7 +853,9 @@ set_property used_in_simulation false [get_files  $REPO_BASE/build/v80/v80_top.s
   #set_property STEPS.PHYS_OPT_DESIGN.ARGS.DIRECTIVE Explore [get_runs impl_1]
   #set_property STEPS.ROUTE_DESIGN.ARGS.DIRECTIVE Explore [get_runs impl_1]
   set_property STEPS.POST_ROUTE_PHYS_OPT_DESIGN.IS_ENABLED true [get_runs impl_1]
-  set_property STEPS.POST_ROUTE_PHYS_OPT_DESIGN.ARGS.DIRECTIVE Explore [get_runs impl_1]
+  set_property STEPS.POST_ROUTE_PHYS_OPT_DESIGN.ARGS.DIRECTIVE AggressiveExplore [get_runs impl_1]
+  set_property STEPS.OPT_DESIGN.ARGS.DIRECTIVE ExploreWithRemap [get_runs impl_1]
+  set_property STEPS.PHYS_OPT_DESIGN.ARGS.DIRECTIVE AlternateFlowWithRetiming [get_runs impl_1]
 
   puts "--------------------------------------------------------"
   puts "Project Creation script completed, XPR ready to open"
