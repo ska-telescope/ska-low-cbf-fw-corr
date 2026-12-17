@@ -481,6 +481,9 @@ architecture Behavioral of corr_ct1_top is
     signal total_channels_in_frame, total_poly_exists, total_bad_poly : std_logic_vector(15 downto 0) := (others => '0');
     signal poly_count : std_logic_vector(3 downto 0) := "0000";
     signal poly_exists, bad_poly : std_logic_vector(11 downto 0) := x"000";
+    signal missing_history : std_logic_vector(31 downto 0);
+    signal dataMissingVC : std_logic_vector(3 downto 0);  -- which of the 12 VCs being processed was missing
+    signal dataMissingPacket : std_logic_vector(7 downto 0);
     
 begin
     
@@ -1756,6 +1759,8 @@ begin
             o_readOverflow => readOverflow,       -- out std_logic -- pulses high in the shared_clk domain.
             o_Unexpected_rdata => open,   -- out std_logic -- data was returned from the HBM that we didn't expect (i.e. no read request was put in for it)
             o_dataMissing => dataMissing, -- out std_logic -- Pulses once per SPS packet per virtual channel that was read out with no data in the HBM. Only pulses for virtual channels that have a polynomial programmed.
+            o_dataMissingVC     => dataMissingVC,     --  out std_logic_vector(3 downto 0);  -- which of the 12 VCs being processed was missing
+            o_dataMissingPacket => dataMissingPacket, -- out std_logic_vector(7 downto 0); -- Which packet we are up to reading out, counts from 0x4b downto 0.
             o_dbg_vec   => dbg_vec,       -- out std_logic_vector(255 downto 0);
             o_dbg_valid => dbg_vec_valid,  -- out std_logic
             o_dFIFO_underflow => config_ro.dFIFO_underflow, --  out (11:0); Read of output fifos but they were empty
@@ -1797,6 +1802,14 @@ begin
                     config_ro.vc10_delay <= meta_delays_v80_int(10).HDeltaP;
                     config_ro.vc11_delay <= meta_delays_v80_int(11).HDeltaP;
                 end if;
+                
+                if dataMissing = '1' then
+                    missing_history(15 downto 12) <= "0000";
+                    missing_history(11 downto 8) <= dataMissingVC;
+                    missing_history(7 downto 0) <= dataMissingPacket;
+                    missing_history(31 downto 16) <= missing_history(15 downto 0);
+                end if;
+                config_ro.missing_history <= missing_history;
                 
                 sof_int_del1 <= sof_int; -- del 1 clock so it aligns with sofFull_int
                 if sof_int_del1 = '1' then

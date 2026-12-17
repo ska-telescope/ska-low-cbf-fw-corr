@@ -203,6 +203,12 @@ peripherals:
               field_description : "Count of SPS packets on the filterbank read out with no data. \
                                    Only counts up if the virtual channel has a polynomial programmed, \
                                    as detected by the entry is valid bit in the polynomial memory "
+                                   
+          - - field_name        : missing_history
+              width             : 32
+              access_mode       : RO
+              reset_value       : 0x0
+              field_description : "last two missing_counts vc (11:8) and packet (7:0), and 27:24, 23:16" 
     
           - - field_name        : total_channels_readout
               width             : 16

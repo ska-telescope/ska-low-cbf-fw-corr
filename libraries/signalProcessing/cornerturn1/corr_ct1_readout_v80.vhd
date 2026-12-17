@@ -186,6 +186,8 @@ entity corr_ct1_readout_v80 is
         o_readOverflow : out std_logic;     -- Pulses high in the shared_clk domain.
         o_Unexpected_rdata : out std_logic; -- data was returned from the HBM that we didn't expect (i.e. no read request was put in for it)
         o_dataMissing : out std_logic;      -- Pulses once per SPS packet per virtual channel that was read out with no data in the HBM. Only pulses for virtual channels that have a polynomial programmed.
+        o_dataMissingVC : out std_logic_vector(3 downto 0);  -- which of the 12 VCs being processed was missing
+        o_dataMissingPacket : out std_logic_vector(7 downto 0); -- Which packet we are up to reading out, counts from 0x4b downto 0.
         o_bad_readstart : out std_logic;    -- read start occured prior to delay calculation finishing for the previous read.
         o_dFIFO_underflow : out std_logic_vector(11 downto 0); -- Read of output fifos but they were empty
         -- Debug data
@@ -511,6 +513,7 @@ architecture Behavioral of corr_ct1_readout_v80 is
     signal missing_on_readout, poly_valid_fifo_out, poly_valid_readout : std_logic_vector(11 downto 0) := x"000";
     signal validOut_del : std_logic;
     signal sample_in_packet : std_logic_vector(15 downto 0) := x"0000";
+    signal missingVC_count : std_logic_vector(3 downto 0);
     
 begin
     
@@ -2660,12 +2663,16 @@ begin
             end if;
             if unsigned(sample_in_packet) = 1 or unsigned(sample_in_packet) = 2049 then
                 missing_on_readout <= readoutData_int_missing_del1 and poly_valid_readout; -- both 12 bits wide
+                missingVC_count <= "0000";
             else -- cycle through all the valid bits, counting up on bit 0
                 missing_on_readout(11 downto 0) <= '0' & missing_on_readout(11 downto 1);
+                missingVC_count <= std_logic_vector(unsigned(missingVC_count) + 1);
             end if;
             
             -- send all the missing bits as a toggle to the counter in the next level up
             o_dataMissing <= missing_on_readout(0);
+            o_dataMissingVC <= missingVC_count;
+            o_dataMissingPacket <= packetsRemaining(7 downto 0);
             
         end if;
     end process;
