@@ -1,11 +1,9 @@
 ### Changelog
 ## Correlator Personality
-* 2.0.5
-    * V80
-        * AVED built with 2026.2
 * 2.0.4
     * V80
-        * AVED built with 2026.1
+        * Built with Vivado 2026.2. AMC firmware is still built with Vitis 2025.1.
+        * Boot-loader workaround: the 2026.2 OSPI RX tuning pattern is disabled in the PDI.
 * 2.0.3
     * V80
         * Only the 100G build is released to the CAR at this time (ska-low-cbf-fw-corr-v80). The 200G build is not released.

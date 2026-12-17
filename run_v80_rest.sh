@@ -31,6 +31,12 @@ echo -e "*********************************************************"
 # combine to make PDI
 ./common/v80_infra/create_pdi.sh 2026.2
 
+# PERENTIE-3735: stop the 2026.2 boot loader tuning its flash reads against the
+# RX tuning pattern (IHT optional data ID 0x05). Without the pattern it reads the
+# whole image in plain SDR, as the AMC does. Stop here rather than package an
+# unpatched image.
+python3 common/v80_infra/scripts/pdi_disable_ospi_rx_tuning.py build/v80/v80_top.pdi || exit 1
+
 echo -e "*********************************************************"
 echo -e "**********            PDI complete              *********"
 echo -e "*********************************************************"
