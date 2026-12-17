@@ -651,7 +651,7 @@ begin
     config_ro.early_or_late_count <= early_or_late_count;
     config_ro.pre_latch_on_count <= pre_latch_on_count;
     config_ro.duplicates_count <= duplicate_count;
-    config_ro.missing_count <= "0000" & missing_count(31 downto 4); -- Drop low 4 bits since each missing block is reported 16 times.
+    config_ro.missing_count <= missing_count(31 downto 0); 
     config_ro.input_packets <= input_packets;
     
     config_ro.buffers_sent_count <= buffers_sent_count;
