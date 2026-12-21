@@ -182,6 +182,7 @@ entity corr_ct1_readout_v80 is
         o_readOverflow : out std_logic;     -- Pulses high in the shared_clk domain.
         o_Unexpected_rdata : out std_logic; -- data was returned from the HBM that we didn't expect (i.e. no read request was put in for it)
         o_dataMissing : out std_logic;      -- Read from a HBM address that we haven't written data to. Most reads are 8 beats = 8*64 = 512 bytes, so this will go high 16 times per missing LFAA packet.
+        o_dataMissingVC : out std_logic_vector(3 downto 0);
         o_bad_readstart : out std_logic;    -- read start occured prior to delay calculation finishing for the previous read.
         o_dFIFO_underflow : out std_logic_vector(11 downto 0); -- Read of output fifos but they were empty
         -- Debug data
