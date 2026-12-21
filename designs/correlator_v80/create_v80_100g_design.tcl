@@ -234,6 +234,7 @@ set bd_name         "top"
   $COMMON_PATH/common/src/vhdl/rdy_valid_reg_slice.vhd \
   $COMMON_PATH/ethernet/src/vhdl/ethernet_pkg.vhd \
   $COMMON_PATH/ethernet/src/vhdl/ipv4_chksum.vhd \
+  $COMMON_PATH/ethernet/saxi_vlan_stripper.vhd \
   $DESIGN_PATH/src_v80/vhdl/target_fpga_pkg.vhd \
   $DESIGN_PATH/src_v80/vhdl/hbm_noc_if.vhd  
   ]
@@ -260,7 +261,9 @@ set bd_name         "top"
   set_property library ethernet_lib [get_files {\
   *ethernet/src/vhdl/ethernet_pkg.vhd \
   *ethernet/src/vhdl/ipv4_chksum.vhd \
+  *ethernet/saxi_vlan_stripper.vhd \
   }]
+  set_property file_type {VHDL 2008} [get_files $COMMON_PATH/ethernet/saxi_vlan_stripper.vhd]
 
   source $COMMON_PATH/common/src/args_axi_terminus.tcl
 

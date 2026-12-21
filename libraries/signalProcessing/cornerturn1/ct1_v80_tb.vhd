@@ -950,8 +950,8 @@ begin
         MIN_LAG => 100,  -- integer := 80   
         INCLUDE_PROTOCOL_CHECKER => TRUE,
         RANDSEED => 43526, -- : natural := 12345;
-        LATENCY_LOW_PROBABILITY => 95, --  natural := 95;   -- probability, as a percentage, that non-zero gaps between read beats will be small (i.e. < 3 clocks)
-        LATENCY_ZERO_PROBABILITY => 98 -- natural := 80   -- probability, as a percentage, that the gap between read beats will be zero.
+        LATENCY_LOW_PROBABILITY => 80, --  natural := 95;   -- probability, as a percentage, that non-zero gaps between read beats will be small (i.e. < 3 clocks)
+        LATENCY_ZERO_PROBABILITY => 90 -- natural := 80   -- probability, as a percentage, that the gap between read beats will be zero.
     ) port map (
         i_clk        => clk300,
         i_rst_n      => rst_n,
@@ -1014,8 +1014,8 @@ begin
         MIN_LAG => 60,  -- integer := 80   
         INCLUDE_PROTOCOL_CHECKER => TRUE,
         RANDSEED => 43526, -- : natural := 12345;
-        LATENCY_LOW_PROBABILITY => 97, --  natural := 95;   -- probability, as a percentage, that non-zero gaps between read beats will be small (i.e. < 3 clocks)
-        LATENCY_ZERO_PROBABILITY => 97 -- natural := 80   -- probability, as a percentage, that the gap between read beats will be zero.
+        LATENCY_LOW_PROBABILITY => 75, --  natural := 95;   -- probability, as a percentage, that non-zero gaps between read beats will be small (i.e. < 3 clocks)
+        LATENCY_ZERO_PROBABILITY => 85 -- natural := 80   -- probability, as a percentage, that the gap between read beats will be zero.
     ) port map (
         i_clk        => clk300,
         i_rst_n      => rst_n,
