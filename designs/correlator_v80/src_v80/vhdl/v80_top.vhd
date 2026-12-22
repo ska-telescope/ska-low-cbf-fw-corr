@@ -533,7 +533,7 @@ i_correlator_core : entity correlator_lib.correlator_core
         g_SIMULATION                => FALSE,  -- when true, the 100GE core is disabled and instead the lbus comes from the top level pins
         g_USE_META                  => FALSE,    -- Put meta data into the memory in place of the actual data, to make it easier to find bugs in the corner turn.
         -- GLOBAL GENERICS for PERENTIE LOGIC
-        g_DEBUG_ILA                 => FALSE,
+        g_DEBUG_ILA                 => TRUE,
 
         g_FIRMWARE_MAJOR_VERSION    => C_FIRMWARE_MAJOR_VERSION,
         g_FIRMWARE_MINOR_VERSION    => C_FIRMWARE_MINOR_VERSION,

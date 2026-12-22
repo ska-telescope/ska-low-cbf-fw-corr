@@ -460,6 +460,8 @@ add_files -fileset sources_1 [glob \
   $RLIBRARIES_PATH/signalProcessing/cornerturn1/corr_ct1_valid.vhd \
   $RLIBRARIES_PATH/signalProcessing/cornerturn1/poly_axi_bram_wrapper.vhd \
   $RLIBRARIES_PATH/signalProcessing/cornerturn1/poly_axi_bram_wrapper_v80.vhd \
+  $RLIBRARIES_PATH/signalProcessing/cornerturn1/corr_ct1_input_check.vhd \
+  $RLIBRARIES_PATH/signalProcessing/cornerturn1/corr_ct1_debug_ila.vhd \
   $RLIBRARIES_PATH/signalProcessing/cornerturn1/corr_ct1_top.vhd \
   $RLIBRARIES_PATH/signalProcessing/cornerturn1/corr_div3.vhd \
   $RLIBRARIES_PATH/signalProcessing/cornerturn1/hbm_ila.vhd \
@@ -479,6 +481,8 @@ set_property library ct_lib [get_files {\
  *libraries/signalProcessing/cornerturn1/corr_ct1_readout_32bit.vhd \
  *libraries/signalProcessing/cornerturn1/corr_ct1_valid_v80.vhd \
  *libraries/signalProcessing/cornerturn1/corr_ct1_valid.vhd \
+ *libraries/signalProcessing/cornerturn1/corr_ct1_input_check.vhd \
+ *libraries/signalProcessing/cornerturn1/corr_ct1_debug_ila.vhd \
  *libraries/signalProcessing/cornerturn1/corr_ct1_top.vhd \
  *libraries/signalProcessing/cornerturn1/corr_div3.vhd \
  *libraries/signalProcessing/cornerturn1/hbm_ila.vhd \

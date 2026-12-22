@@ -34,7 +34,8 @@ entity corr_ct1_valid_v80 is
         i_readAddr : in std_logic_vector(20 downto 0);
         o_readData : out std_logic;
         o_set_hwm  : out std_logic_vector(5 downto 0);
-        o_clear_hwm : out std_logic_vector(5 downto 0)
+        o_clear_hwm : out std_logic_vector(5 downto 0);
+        o_dbg : out std_logic_vector(7 downto 0)
     );
 end corr_ct1_valid_v80;
 
@@ -44,5 +45,8 @@ begin
     o_rstActive <= '0';
     o_duplicate <= '0';
     o_readData <= '0';
+    o_set_hwm <= (others => '0');
+    o_clear_hwm <= (others => '0');
+    o_dbg <= (others => '0');
 end Behavioral;
 

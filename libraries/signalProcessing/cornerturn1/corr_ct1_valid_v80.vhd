@@ -35,7 +35,14 @@ entity corr_ct1_valid_v80 is
         o_readData : out std_logic;
         -- Status
         o_set_hwm : out std_logic_vector(5 downto 0);
-        o_clear_hwm : out std_logic_vector(5 downto 0)
+        o_clear_hwm : out std_logic_vector(5 downto 0);
+        -- Debug (for ILA only)
+        --  (0) : a write on port A (set or clear) hit the same 64-bit word that port B was reading in the same clock
+        --  (1) : write enable on port A
+        --  (2) : memory is being cleared after a reset
+        --  (3) : set or clear fifo is not empty
+        --  (7:4) : set/clear state machine state
+        o_dbg : out std_logic_vector(7 downto 0)
     );
 end corr_ct1_valid_v80;
 
@@ -311,6 +318,17 @@ begin
             o_readData <= readData8(to_integer(unsigned(addrbLowDel3_2_0)));
             
             o_rstActive <= i_rst or rstDel1 or rstDel2 or rstActive;
+
+            -- debug
+            if wea(0) = '1' and addra(20 downto 6) = addrb(20 downto 6) then
+                o_dbg(0) <= '1';
+            else
+                o_dbg(0) <= '0';
+            end if;
+            o_dbg(1) <= wea(0);
+            o_dbg(2) <= rstActive;
+            o_dbg(3) <= (not set_fifo_empty) or (not clear_fifo_empty);
+            o_dbg(7 downto 4) <= std_logic_vector(to_unsigned(setclear_fsm_type'pos(setclear_fsm), 4));
             
         end if;
     end process;

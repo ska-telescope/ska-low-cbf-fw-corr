@@ -152,6 +152,9 @@ use axi4_lib.axi4_full_pkg.all;
 entity corr_ct1_top is
     generic (
         g_GENERATE_ILA        : BOOLEAN := FALSE;
+        -- Debug ILAs (V80 only). ILA A (input side) and ILA B (valid memory, HBM, output) are 16384 deep, see corr_ct1_debug_ila.vhd
+        -- The IP (ila_ct1_a, ila_ct1_b) are created in designs/correlator_v80/src_v80/ip/correlator.tcl
+        g_CT1_DEBUG_ILA       : BOOLEAN := FALSE;
         g_INCLUDE_SPS_MONITOR : boolean := TRUE; -- if true, removes the HBM ILA (to avoid using an extra HBM interface)
         -- The v80 version :
         --  - Has 2 HBM interfaces
@@ -291,6 +294,13 @@ architecture Behavioral of corr_ct1_top is
     signal validMemWrEn : std_logic;
     signal validMemReadAddr : std_logic_vector(20 downto 0);
     signal validMemReadData : std_logic;
+    signal validMemRdEn : std_logic;  -- debug, high in the same clock as validMemReadAddr when it is a real read (V80 only)
+    signal validMem_dbg : std_logic_vector(7 downto 0); -- debug (V80 only)
+    signal lastChannel_int : std_logic;
+    signal input_fsm_busy_dbg, aw_valid_dbg, aw2_valid_dbg : std_logic;
+    signal aw_addr_dbg : std_logic_vector(39 downto 0);
+    signal meta_ctFrame_int : std_logic_vector(1 downto 0);
+    signal meta_integration_int : std_logic_vector(31 downto 0);
     
     signal output_count_in  : t_config_correlator_output_count_ram_in;
     signal output_count_out : t_config_correlator_output_count_ram_out;
@@ -1695,7 +1705,8 @@ begin
             o_readData => validMemReadData,     -- out std_logic;
             -- status - high water mark for the set and clear fifos; fifos are 32 deep.
             o_set_hwm   => set_hwm, -- : out std_logic_vector(5 downto 0);
-            o_clear_hwm => clear_hwm --: out std_logic_vector(5 downto 0)
+            o_clear_hwm => clear_hwm, --: out std_logic_vector(5 downto 0)
+            o_dbg       => validMem_dbg -- out (7:0); debug for the ILA
         );
 
         readout : entity ct_lib.corr_ct1_readout_v80
@@ -1725,6 +1736,7 @@ begin
             i_RFI_rd_data => RFI_rd_data,    -- in (31:0);
             -- Read and write to the valid memory, to check the place we are reading from in the HBM has valid data
             o_validMemReadAddr => validMemReadAddr,   -- out (20:0);   8192 bytes per LFAA packet, 1 GByte of memory, so 1Gbyte/8192 bytes = 2^30/2^13 = 2^17
+            o_validMemRdEn     => validMemRdEn,       -- out std_logic; debug, aligned with o_validMemReadAddr
             i_validMemReadData => validMemReadData,   -- in std_logic; read data returned 3 clocks later.
             o_validMemWriteAddr => validMemWriteAddr, -- out (20:0); write always clear the memory (mark the block as invalid).
             o_validMemWrEn      => validMemWrEn,      -- out std_logic;
@@ -1740,11 +1752,11 @@ begin
             -- So it is ok for it to change ~30 clocks earlier.
             o_meta_delays         => meta_delays_v80_int,         -- out t_CT1_META_delays_arr(11 downto 0); -- defined in DSP_top_pkg.vhd; fields are : HDeltaP(31:0), VDeltaP(31:0), HOffsetP(31:0), VOffsetP(31:0), bad_poly, poly_exists (std_logic)
             o_meta_RFIThresholds  => o_meta_RFIThresholds,  -- out t_slv_32_arr(11 downto 0);
-            o_meta_integration    => o_meta_integration,    -- out std_logic_vector(31 downto 0);
-            o_meta_ctFrame        => o_meta_ctFrame,        -- out std_logic_vector(1 downto 0); 
+            o_meta_integration    => meta_integration_int,  -- out std_logic_vector(31 downto 0);
+            o_meta_ctFrame        => meta_ctFrame_int,      -- out std_logic_vector(1 downto 0); 
             o_meta_virtualChannel => meta_virtualChannel_int, -- out std_logic_vector(11 downto 0); -- first virtual channel output, remaining 3 (U55c) or 11 (V80) are o_meta_VC+1, +2, etc.
             o_meta_valid          => o_meta_valid,          -- out std_logic_vector(11 downto 0); -- Total number of virtual channels need not be a multiple of 12, so individual valid signals here.
-            o_lastChannel => o_lastChannel, -- out std_logic; Aligns with o_metaX
+            o_lastChannel => lastChannel_int, -- out std_logic; Aligns with o_metaX
             o_valid => validOut, -- out std_logic;
             ------------------------------------------------------------------------
             -- AXI read address and data input buses
@@ -1782,6 +1794,9 @@ begin
         );
         o_meta_delays <= meta_delays_v80_int;
         o_meta_virtualChannel <= meta_virtualChannel_int;
+        o_meta_integration <= meta_integration_int;
+        o_meta_ctFrame <= meta_ctFrame_int;
+        o_lastChannel <= lastChannel_int;
         config_ro.dbgCheckData0 <= dbgCheckData(0);
         config_ro.dbgCheckData1 <= dbgCheckData(1);
         config_ro.dbgCheckData2 <= dbgCheckData(2);
@@ -1853,6 +1868,112 @@ begin
             end if;
         end process;
         
+        ---------------------------------------------------------------------------------------------------
+        -- Debug ILAs : input header pattern checker, valid memory, HBM control signals, ct1 output. 
+        debug_ila_gen : if g_CT1_DEBUG_ILA generate
+            dbg_ila : entity ct_lib.corr_ct1_debug_ila
+            port map (
+                i_clk        => i_shared_clk,
+                i_rst        => i_rst,
+                i_data_rst   => data_rst,
+                i_shared_rst => i_shared_rst,
+                i_full_reset => config_rw.full_reset,
+                -- header bus from the ingest
+                i_virtualChannel => i_virtualChannel,
+                i_packetCount    => i_packetCount,
+                i_valid          => i_valid,
+                -- input state machine
+                i_input_fsm_dbg  => input_fsm_dbg,
+                i_input_fsm_busy => input_fsm_busy_dbg,
+                i_aw_overflow    => aw_overflow,
+                i_ct_buffer      => ct_buffer,
+                i_drop_packet    => drop_packet,
+                i_ct_eq_current  => ct_eq_current,
+                i_ct_eq_next     => ct_eq_next,
+                i_ct_eq_previous => ct_eq_previous,
+                i_waiting_to_latch_on => waiting_to_latch_on,
+                i_running        => running,
+                i_current_wr_buffer => current_wr_buffer,
+                i_current_rd_buffer => current_rd_buffer,
+                i_first_readout  => first_readout,
+                i_packet_count_in_buffer => packet_count_in_buffer,
+                i_wr_integration => wr_integration,
+                i_rd_integration => rd_integration,
+                i_trigger_readout => trigger_readout,
+                -- aw fifos
+                i_awfifo_wrEn     => AWFIFO_wrEn,
+                i_awfifo_empty    => AWFIFO_empty,
+                i_awfifo2_empty   => AWFIFO2_empty,
+                i_awStop          => awStop,
+                i_awfifo_wrDataCount  => AWFIFO_WrDataCount,
+                i_awfifo2_wrDataCount => AWFIFO2_WrDataCount,
+                -- valid memory
+                i_vm_set_en    => validMemSetWrEn,
+                i_vm_set_addr  => validMemSetWrAddr(20 downto 0),
+                i_vm_clr_en    => validMemWrEn,
+                i_vm_clr_addr  => validMemWriteAddr(20 downto 0),
+                i_vm_rd_en     => validMemRdEn,
+                i_vm_rd_addr   => validMemReadAddr(20 downto 0),
+                i_vm_rd_data   => validMemReadData,
+                i_vm_duplicate => duplicate,
+                i_vm_rstActive => validMemRstActive,
+                i_vm_set_hwm   => set_hwm,
+                i_vm_clear_hwm => clear_hwm,
+                i_vm_dbg       => validMem_dbg,
+                -- HBM interfaces. 
+                -- The aw valid and address are what the aw fifo drives onto o_m01_axi_aw, o_m02_axi_aw (see the aw fifo generates above)
+                i_m01_aw_valid => aw_valid_dbg,
+                i_m01_awready  => i_m01_axi_awready,
+                i_m01_aw_addr  => aw_addr_dbg,
+                i_m01_b_valid  => i_m01_axi_b.valid,
+                i_m01_b_resp   => i_m01_axi_b.resp,
+                i_m01_ar_valid => m01_axi_ar.valid,
+                i_m01_arready  => i_m01_axi_arready,
+                i_m01_ar_addr  => m01_axi_ar.addr,
+                i_m01_ar_len   => m01_axi_ar.len,
+                i_m01_r_valid  => i_m01_axi_r.valid,
+                i_m01_r_last   => i_m01_axi_r.last,
+                i_m01_r_resp   => i_m01_axi_r.resp,
+                i_m01_rready   => m01_axi_rready,
+                i_m01_rst_dbg  => m01_axi_rst_dbg,
+                i_m02_aw_valid => aw2_valid_dbg,
+                i_m02_awready  => i_m02_axi_awready,
+                i_m02_b_valid  => i_m02_axi_b.valid,
+                i_m02_b_resp   => i_m02_axi_b.resp,
+                i_m02_ar_valid => m02_axi_ar.valid,
+                i_m02_arready  => i_m02_axi_arready,
+                i_m02_r_valid  => i_m02_axi_r.valid,
+                i_m02_r_last   => i_m02_axi_r.last,
+                i_m02_r_resp   => i_m02_axi_r.resp,
+                i_m02_rready   => m02_axi_rready,
+                i_m02_rst_dbg  => m02_axi_rst_dbg,
+                -- output of ct1
+                i_o_sof        => sof_int,
+                i_o_sofFull    => sofFull_int,
+                i_o_valid      => validOut,
+                i_o_lastChannel => lastChannel_int,
+                i_meta_virtualChannel => meta_virtualChannel_int,
+                i_meta_ctFrame     => meta_ctFrame_int,
+                i_meta_integration => meta_integration_int,
+                -- readout flags
+                i_dataMissing     => dataMissing,
+                i_dataMissingVC   => dataMissingVC,
+                i_dataMissingPacket => dataMissingPacket,
+                i_readOverflow    => readoverflow,
+                i_readOverflow_set => readOverflow_set,
+                i_dFIFO_underflow => config_ro.dFIFO_underflow,
+                -- status counters
+                i_missing_count      => missing_count,
+                i_duplicate_count    => duplicate_count,
+                i_early_or_late_count => early_or_late_count,
+                i_pre_latch_on_count => pre_latch_on_count,
+                i_input_packets      => input_packets
+            );
+            input_fsm_busy_dbg <= '0' when input_fsm = idle else '1';
+            aw_valid_dbg  <= not AWFIFO_empty;
+            aw2_valid_dbg <= not AWFIFO2_empty;
+            aw_addr_dbg <= x"0" & AWFIFO_dout(35 downto 1) & '0';
+        end generate;
         
     end generate;
     ----------------------------------------------------------------------------

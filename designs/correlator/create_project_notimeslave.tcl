@@ -341,6 +341,8 @@ add_files -fileset sources_1 [glob \
   $RLIBRARIES_PATH/signalProcessing/cornerturn1/corr_ct1_readout.vhd \
   $RLIBRARIES_PATH/signalProcessing/cornerturn1/corr_ct1_readout_32bit.vhd \
   $RLIBRARIES_PATH/signalProcessing/cornerturn1/corr_ct1_valid.vhd \
+  $RLIBRARIES_PATH/signalProcessing/cornerturn1/corr_ct1_input_check.vhd \
+  $RLIBRARIES_PATH/signalProcessing/cornerturn1/corr_ct1_debug_ila.vhd \
   $RLIBRARIES_PATH/signalProcessing/cornerturn1/corr_ct1_top.vhd \
 ]
 set_property library ct_lib [get_files {\
@@ -349,6 +351,8 @@ set_property library ct_lib [get_files {\
  *libraries/signalProcessing/cornerturn1/corr_ct1_readout.vhd \
  *libraries/signalProcessing/cornerturn1/corr_ct1_readout_32bit.vhd \
  *libraries/signalProcessing/cornerturn1/corr_ct1_valid.vhd \
+ *libraries/signalProcessing/cornerturn1/corr_ct1_input_check.vhd \
+ *libraries/signalProcessing/cornerturn1/corr_ct1_debug_ila.vhd \
  *libraries/signalProcessing/cornerturn1/corr_ct1_top.vhd \
 }]
 

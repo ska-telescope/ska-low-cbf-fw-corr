@@ -146,6 +146,7 @@ entity corr_ct1_readout_v80 is
         -- Read and write to the valid memory, to check the place we are reading from in the HBM has valid data
         o_validMemReadAddr : out std_logic_vector(20 downto 0); -- 8192 bytes per LFAA packet, 9 GBytes of memory, so 9 Gbytes/8192 bytes = 1,179,648 
         i_validMemReadData : in std_logic;  -- read data returned 5 clocks later.
+        o_validMemRdEn     : out std_logic; -- debug : high in the same clock as o_validMemReadAddr when the address is a real read of the valid memory.
         o_validMemWriteAddr : out std_logic_vector(20 downto 0); -- write always clears the memory (mark the block as invalid).
         o_validMemWrEn      : out std_logic;
         -- Data output to the filterbanks
@@ -530,6 +531,7 @@ begin
     o_axi2_ar.addr <= x"0" & axi_araddr2;
     
     o_validMemReadAddr <= validMemAddr;
+    o_validMemRdEn <= ARFIFO_wrEnDel1;  -- ARFIFO_wrEnDel1 is valid in the same cycle as o_validMemReadAddr
 
     ---------------------------------------------------------------------------------------
     -- Command register and start state machine.

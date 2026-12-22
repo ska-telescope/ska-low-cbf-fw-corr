@@ -141,6 +141,7 @@ entity corr_ct1_readout_v80 is
         i_RFI_rd_data : in std_logic_vector(31 downto 0);
         -- Read and write to the valid memory, to check the place we are reading from in the HBM has valid data
         o_validMemReadAddr : out std_logic_vector(20 downto 0); -- 8192 bytes per LFAA packet, 9 GBytes of memory, so 9 Gbytes/8192 bytes = 1,179,648 
+        o_validMemRdEn     : out std_logic; -- debug
         i_validMemReadData : in std_logic;  -- read data returned 5 clocks later.
         o_validMemWriteAddr : out std_logic_vector(20 downto 0); -- write always clears the memory (mark the block as invalid).
         o_validMemWrEn      : out std_logic;
@@ -214,5 +215,6 @@ begin
     o_axi2_ar.addr <= (others => '0');
     
     o_validMemReadAddr <= (others => '0');
+    o_validMemRdEn <= '0';
     
 end Behavioral;

@@ -555,6 +555,7 @@ begin
     
     LFAA_FB_CT : entity CT_lib.corr_ct1_top
     generic map (
+         g_CT1_DEBUG_ILA         => g_DEBUG_ILA,           -- 2 ILAs in corner turn 1, 16384 deep. See corr_ct1_debug_ila.vhd
          g_INCLUDE_SPS_MONITOR   => g_INCLUDE_SPS_MONITOR  -- If sps monitor is included, HBM ILA is removed
     ) port map (
         -- shared memory interface clock (300 MHz)
