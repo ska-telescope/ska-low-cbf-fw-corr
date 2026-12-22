@@ -21,11 +21,11 @@ create_ip_run [get_ips ila_120_16k]
 # Probe widths must match the component declarations in corr_ct1_debug_ila.vhd
 # probe0 = 16 bit trigger bits common to both ILAs
 create_ip -name axis_ila -vendor xilinx.com -library ip -version 1.3 -module_name ila_ct1_a
-set_property -dict [list CONFIG.C_NUM_OF_PROBES {4} CONFIG.C_PROBE0_WIDTH {16} CONFIG.C_PROBE1_WIDTH {115} CONFIG.C_PROBE2_WIDTH {70} CONFIG.C_PROBE3_WIDTH {158} CONFIG.C_DATA_DEPTH {16384}] [get_ips ila_ct1_a]
+set_property -dict [list CONFIG.C_NUM_OF_PROBES {4} CONFIG.C_PROBE0_WIDTH {16} CONFIG.C_PROBE1_WIDTH {114} CONFIG.C_PROBE2_WIDTH {70} CONFIG.C_PROBE3_WIDTH {155} CONFIG.C_DATA_DEPTH {16384}] [get_ips ila_ct1_a]
 create_ip_run [get_ips ila_ct1_a]
 
 create_ip -name axis_ila -vendor xilinx.com -library ip -version 1.3 -module_name ila_ct1_b
-set_property -dict [list CONFIG.C_NUM_OF_PROBES {4} CONFIG.C_PROBE0_WIDTH {16} CONFIG.C_PROBE1_WIDTH {90} CONFIG.C_PROBE2_WIDTH {108} CONFIG.C_PROBE3_WIDTH {94} CONFIG.C_DATA_DEPTH {16384}] [get_ips ila_ct1_b]
+set_property -dict [list CONFIG.C_NUM_OF_PROBES {4} CONFIG.C_PROBE0_WIDTH {16} CONFIG.C_PROBE1_WIDTH {88} CONFIG.C_PROBE2_WIDTH {102} CONFIG.C_PROBE3_WIDTH {90} CONFIG.C_DATA_DEPTH {16384}] [get_ips ila_ct1_b]
 create_ip_run [get_ips ila_ct1_b]
 
 create_ip -name axis_ila -vendor xilinx.com -library ip -version 1.3 -module_name ila_64_64k

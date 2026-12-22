@@ -15,17 +15,21 @@
 --
 --   ILA A : input side
 --       probe0 : key trigger bits (common to both ILAs, see below)
---       probe1 : input header stream, input state machine, buffer/frame, aw fifos  (115 bits)
+--       probe1 : input header stream, input state machine, buffer/frame, aw fifos  (114 bits)
 --       probe2 : input pattern checker details (70 bits)
---       probe3 : error_input_overflow diagnostics (158 bits)
+--       probe3 : error_input_overflow diagnostics (155 bits)
 --   ILA B : memory and output side
 --       probe0 : key trigger bits (common to both ILAs, see below)
---       probe1 : valid memory (90 bits)
---       probe2 : HBM write and read control signals (108 bits)
---       probe3 : output of ct1, readout missing/overflow flags, status counters (94 bits)
+--       probe1 : valid memory (88 bits)
+--       probe2 : HBM aw and ar/r control signals (102 bits). The write response (b_valid, b_resp) is not included,
+--                it is on a different clock.
+--       probe3 : output of ct1 (o_valid, o_lastChannel, meta), readout flags, status counters (90 bits)
+--
+--   Each signal is wired directly to its own probe bit(s) (see the port maps at the end of the file), so the signal
+--   names are what appear in the ILA probe file. Signals in probe0 are not repeated in the other probes.
 --
 --   All probes are registered inside this module, so they are all aligned in time with each other
---   (except for the HBM signals, which are only delayed by 1 clock, as for the other probes).
+--   (all signals are delayed by 1 clock).
 --   The ILAs use the IP created in designs/correlator_v80/src_v80/ip/correlator.tcl
 --   (widths in that file must match the widths used here)
 --
@@ -105,8 +109,6 @@ entity corr_ct1_debug_ila is
         i_m01_aw_valid : in std_logic;
         i_m01_awready  : in std_logic;
         i_m01_aw_addr  : in std_logic_vector(39 downto 0);
-        i_m01_b_valid  : in std_logic;
-        i_m01_b_resp   : in std_logic_vector(1 downto 0);
         i_m01_ar_valid : in std_logic;
         i_m01_arready  : in std_logic;
         i_m01_ar_addr  : in std_logic_vector(39 downto 0);
@@ -118,8 +120,6 @@ entity corr_ct1_debug_ila is
         i_m01_rst_dbg  : in std_logic_vector(31 downto 0);
         i_m02_aw_valid : in std_logic;
         i_m02_awready  : in std_logic;
-        i_m02_b_valid  : in std_logic;
-        i_m02_b_resp   : in std_logic_vector(1 downto 0);
         i_m02_ar_valid : in std_logic;
         i_m02_arready  : in std_logic;
         i_m02_r_valid  : in std_logic;
@@ -158,9 +158,9 @@ architecture Behavioral of corr_ct1_debug_ila is
     PORT (
         clk    : IN STD_LOGIC;
         probe0 : IN STD_LOGIC_VECTOR(15 DOWNTO 0);
-        probe1 : IN STD_LOGIC_VECTOR(114 DOWNTO 0);
+        probe1 : IN STD_LOGIC_VECTOR(113 DOWNTO 0);
         probe2 : IN STD_LOGIC_VECTOR(69 DOWNTO 0);
-        probe3 : IN STD_LOGIC_VECTOR(157 DOWNTO 0)
+        probe3 : IN STD_LOGIC_VECTOR(154 DOWNTO 0)
     );
     END COMPONENT;
 
@@ -168,9 +168,9 @@ architecture Behavioral of corr_ct1_debug_ila is
     PORT (
         clk    : IN STD_LOGIC;
         probe0 : IN STD_LOGIC_VECTOR(15 DOWNTO 0);
-        probe1 : IN STD_LOGIC_VECTOR(89 DOWNTO 0);
-        probe2 : IN STD_LOGIC_VECTOR(107 DOWNTO 0);
-        probe3 : IN STD_LOGIC_VECTOR(93 DOWNTO 0)
+        probe1 : IN STD_LOGIC_VECTOR(87 DOWNTO 0);
+        probe2 : IN STD_LOGIC_VECTOR(101 DOWNTO 0);
+        probe3 : IN STD_LOGIC_VECTOR(89 DOWNTO 0)
     );
     END COMPONENT;
 
@@ -208,20 +208,22 @@ architecture Behavioral of corr_ct1_debug_ila is
     signal vm_set_hwm_d, vm_clear_hwm_d : std_logic_vector(5 downto 0);
     signal vm_dbg_d : std_logic_vector(7 downto 0);
     -- read enable and address delayed to line up with the read data (5 clocks later, +1 for the debug register)
-    type t_rd_addr_pipe is array(0 to 5) of std_logic_vector(20 downto 0);
+    type t_rd_addr_pipe is array(0 to 4) of std_logic_vector(20 downto 0);
     signal vm_rd_addr_pipe : t_rd_addr_pipe;
-    signal vm_rd_en_pipe : std_logic_vector(5 downto 0);
+    signal vm_rd_en_pipe : std_logic_vector(4 downto 0);
+    signal vm_rd_en_aligned : std_logic;                       -- read enable, aligned with vm_rd_data_d
+    signal vm_rd_addr_aligned : std_logic_vector(20 downto 0); -- read address, aligned with vm_rd_data_d
     signal vm_rd_en_d : std_logic;
     signal vm_rd_zero_d : std_logic;
 
-    signal m01_aw_valid_d, m01_awready_d, m01_b_valid_d, m01_ar_valid_d, m01_arready_d, m01_r_valid_d, m01_r_last_d, m01_rready_d : std_logic;
+    signal m01_aw_valid_d, m01_awready_d, m01_ar_valid_d, m01_arready_d, m01_r_valid_d, m01_r_last_d, m01_rready_d : std_logic;
     signal m01_aw_addr_d : std_logic_vector(20 downto 0);
-    signal m01_b_resp_d, m01_r_resp_d : std_logic_vector(1 downto 0);
+    signal m01_r_resp_d : std_logic_vector(1 downto 0);
     signal m01_ar_addr_d : std_logic_vector(23 downto 0);
     signal m01_ar_len_d : std_logic_vector(3 downto 0);
     signal m01_rst_dbg_d : std_logic_vector(31 downto 0);
-    signal m02_aw_valid_d, m02_awready_d, m02_b_valid_d, m02_ar_valid_d, m02_arready_d, m02_r_valid_d, m02_r_last_d, m02_rready_d : std_logic;
-    signal m02_b_resp_d, m02_r_resp_d : std_logic_vector(1 downto 0);
+    signal m02_aw_valid_d, m02_awready_d, m02_ar_valid_d, m02_arready_d, m02_r_valid_d, m02_r_last_d, m02_rready_d : std_logic;
+    signal m02_r_resp_d : std_logic_vector(1 downto 0);
     signal m02_rst_dbg_d : std_logic_vector(2 downto 0);
 
     signal o_sof_d, o_sofFull_d, o_valid_d, o_lastChannel_d : std_logic;
@@ -236,10 +238,10 @@ architecture Behavioral of corr_ct1_debug_ila is
 
     -- error_input_overflow diagnostics
     signal ovf_event : std_logic := '0';
-    signal ovf_count : unsigned(15 downto 0) := (others => '0');
-    signal since_rst : unsigned(19 downto 0) := (others => '0');
+    signal ovf_count : std_logic_vector(15 downto 0) := (others => '0');
+    signal since_rst : std_logic_vector(19 downto 0) := (others => '0');
     signal seen_data_rst : std_logic := '0';
-    signal valid_before_rst_count : unsigned(7 downto 0) := (others => '0');
+    signal valid_before_rst_count : std_logic_vector(7 downto 0) := (others => '0');
     signal ovf_first_seen : std_logic := '0';
     signal ovf_first_fsm : std_logic_vector(4 downto 0) := (others => '0');
     signal ovf_first_since_rst : std_logic_vector(19 downto 0) := (others => '0');
@@ -251,13 +253,6 @@ architecture Behavioral of corr_ct1_debug_ila is
     signal ovf_first_vc : std_logic_vector(11 downto 0) := (others => '0');
     signal ovf_first_pc : std_logic_vector(6 downto 0) := (others => '0');
 
-    signal trig : std_logic_vector(15 downto 0);
-    signal a_probe1 : std_logic_vector(114 downto 0);
-    signal a_probe2 : std_logic_vector(69 downto 0);
-    signal a_probe3 : std_logic_vector(157 downto 0);
-    signal b_probe1 : std_logic_vector(89 downto 0);
-    signal b_probe2 : std_logic_vector(107 downto 0);
-    signal b_probe3 : std_logic_vector(93 downto 0);
 
 begin
 
@@ -311,15 +306,15 @@ begin
                 ovf_count <= (others => '0');
             else
                 if since_rst /= x"FFFFF" then
-                    since_rst <= since_rst + 1;
+                    since_rst <= std_logic_vector(unsigned(since_rst) + 1);
                 end if;
                 if ovf_event = '1' and ovf_count /= x"FFFF" then
-                    ovf_count <= ovf_count + 1;
+                    ovf_count <= std_logic_vector(unsigned(ovf_count) + 1);
                 end if;
             end if;
 
             if i_valid = '1' and seen_data_rst = '0' and valid_before_rst_count /= x"FF" then
-                valid_before_rst_count <= valid_before_rst_count + 1;
+                valid_before_rst_count <= std_logic_vector(unsigned(valid_before_rst_count) + 1);
             end if;
 
             -- ovf_event and the checker outputs are all 1 clock after i_valid, so the checker values
@@ -327,7 +322,7 @@ begin
             if ovf_event = '1' and ovf_first_seen = '0' then
                 ovf_first_seen <= '1';
                 ovf_first_fsm <= fsm_dbg_d;
-                ovf_first_since_rst <= std_logic_vector(since_rst);
+                ovf_first_since_rst <= since_rst;
                 ovf_first_width <= chk_valid_width;
                 ovf_first_gap <= chk_valid_gap;
                 ovf_first_seen_rst <= seen_data_rst;
@@ -389,18 +384,18 @@ begin
             -- vm_rd_data_d is 1 clock later again, so delay the address by 6 clocks in total.
             vm_rd_en_pipe(0) <= i_vm_rd_en;
             vm_rd_addr_pipe(0) <= i_vm_rd_addr;
-            for i in 1 to 5 loop
+            for i in 1 to 4 loop
                 vm_rd_en_pipe(i) <= vm_rd_en_pipe(i-1);
                 vm_rd_addr_pipe(i) <= vm_rd_addr_pipe(i-1);
             end loop;
             -- vm_rd_en_pipe(4) is the read enable 5 clocks after the address, i.e. aligned with i_vm_rd_data.
             vm_rd_zero_d <= vm_rd_en_pipe(4) and (not i_vm_rd_data);
+            vm_rd_en_aligned <= vm_rd_en_pipe(4);
+            vm_rd_addr_aligned <= vm_rd_addr_pipe(4);
 
             m01_aw_valid_d <= i_m01_aw_valid;
             m01_awready_d <= i_m01_awready;
             m01_aw_addr_d <= i_m01_aw_addr(32 downto 12);
-            m01_b_valid_d <= i_m01_b_valid;
-            m01_b_resp_d <= i_m01_b_resp;
             m01_ar_valid_d <= i_m01_ar_valid;
             m01_arready_d <= i_m01_arready;
             m01_ar_addr_d <= i_m01_ar_addr(32 downto 9);
@@ -412,8 +407,6 @@ begin
             m01_rst_dbg_d <= i_m01_rst_dbg;
             m02_aw_valid_d <= i_m02_aw_valid;
             m02_awready_d <= i_m02_awready;
-            m02_b_valid_d <= i_m02_b_valid;
-            m02_b_resp_d <= i_m02_b_resp;
             m02_ar_valid_d <= i_m02_ar_valid;
             m02_arready_d <= i_m02_arready;
             m02_r_valid_d <= i_m02_r_valid;
@@ -444,95 +437,149 @@ begin
         end if;
     end process;
 
-    ----------------------------------------------------------------------------
-    -- Common trigger bits. The checker outputs, ovf_event and valid_d are all 1 clock after the raw i_valid,
-    -- like the _d registers above.
-    trig(0) <= chk_err;
-    trig(1) <= chk_err_vc_jump;
-    trig(2) <= chk_err_pc_jump;
-    trig(3) <= chk_err_group_start;
-    trig(4) <= chk_err_group_len;
-    trig(5) <= chk_err_dup;
-    trig(6) <= aw_overflow_d;
-    trig(7) <= ovf_event;
-    trig(8) <= dataMissing_d;
-    trig(9) <= vm_rd_zero_d;
-    trig(10) <= readOverflow_d;
-    trig(11) <= o_sof_d;
-    trig(12) <= o_sofFull_d;
-    trig(13) <= valid_d;
-    trig(14) <= vm_dup_d;
-    trig(15) <= data_rst_d;
-
-    -- ILA A, probe1 : input stream (115 bits)
-    a_probe1 <= valid_d & vc_d & pc_d(31 downto 0) &                                -- 1 + 16 + 32 = 49
-                fsm_dbg_d &                                                         -- 5  (54)
-                ct_buffer_d & drop_packet_d & ct_eq_current_d & ct_eq_next_d & ct_eq_previous_d &  -- 2+1+3 = 6 (60)
-                waiting_to_latch_on_d & running_d &                                 -- 2 (62)
-                current_wr_buffer_d & current_rd_buffer_d & first_readout_d &       -- 5 (67)
-                packet_count_in_buffer_d &                                          -- 7 (74)
-                wr_integration_d & rd_integration_d &                               -- 16 (90)
-                trigger_readout_d &                                                 -- 1 (91)
-                awfifo_wrEn_d & awfifo_empty_d & awfifo2_empty_d & awStop_d &       -- 4 (95)
-                awfifo_wrDataCount_d & awfifo2_wrDataCount_d;                       -- 20 (115)
-
-    -- ILA A, probe2 : checker (70 bits)
-    a_probe2 <= chk_err_sticky & chk_err_count & chk_delta_vc & chk_delta_pc &      -- 5 + 16 + 16 = 37
-                chk_learned & chk_vc_first & chk_vc_last;                           -- 33 (70)
-
-    -- ILA A, probe3 : error_input_overflow diagnostics (158 bits)
-    a_probe3 <= chk_valid_width & chk_multi_clk_valid & chk_valid_gap & chk_valid_gap_min &   -- 4 + 1 + 32 = 37
-                std_logic_vector(since_rst) & std_logic_vector(ovf_count) &                   -- 36 (73)
-                ovf_event & aw_overflow_d &                                                   -- 2 (75)
-                rst_d & data_rst_d & shared_rst_d & full_reset_d &                            -- 4 (79)
-                seen_data_rst & std_logic_vector(valid_before_rst_count) &                    -- 9 (88)
-                -- first event since the FPGA was configured
-                ovf_first_seen & ovf_first_fsm & ovf_first_since_rst & ovf_first_width &      -- 1+5+20+4 = 30 (118)
-                ovf_first_gap & ovf_first_seen_rst & ovf_first_rst_flags & ovf_first_waiting & -- 16+1+3+1 = 21 (139)
-                ovf_first_vc & ovf_first_pc;                                                  -- 19 (158)
-
-    -- ILA B, probe1 : valid memory (90 bits)
-    b_probe1 <= vm_set_en_d & vm_set_addr_d &                                       -- 22
-                vm_clr_en_d & vm_clr_addr_d &                                       -- 22 (44)
-                vm_rd_en_pipe(5) & vm_rd_addr_pipe(5) & vm_rd_data_d & vm_rd_zero_d & -- 1+21+1+1 = 24 (68)
-                vm_dup_d & vm_rstActive_d &                                         -- 2 (70)
-                vm_set_hwm_d & vm_clear_hwm_d & vm_dbg_d;                           -- 20 (90)
-
-    -- ILA B, probe2 : HBM control signals (108 bits)
-    b_probe2 <= m01_aw_valid_d & m01_awready_d & m01_aw_addr_d &                    -- 23
-                m01_b_valid_d & m01_b_resp_d &                                      -- 3 (26)
-                m01_ar_valid_d & m01_arready_d & m01_ar_addr_d & m01_ar_len_d &     -- 2+24+4 = 30 (56)
-                m01_r_valid_d & m01_r_last_d & m01_r_resp_d & m01_rready_d &        -- 5 (61)
-                m01_rst_dbg_d &                                                     -- 32 (93)
-                m02_aw_valid_d & m02_awready_d & m02_b_valid_d & m02_b_resp_d &     -- 5 (98)
-                m02_ar_valid_d & m02_arready_d &                                    -- 2 (100)
-                m02_r_valid_d & m02_r_last_d & m02_r_resp_d & m02_rready_d &        -- 5 (105)
-                m02_rst_dbg_d;                                                      -- 3 (108)
-
-    -- ILA B, probe3 : ct1 output, readout flags, counters (94 bits)
-    b_probe3 <= o_sof_d & o_sofFull_d & o_valid_d & o_lastChannel_d &               -- 4
-                meta_virtualChannel_d & meta_ctFrame_d & meta_integration_d &       -- 22 (26)
-                dataMissing_d & dataMissingVC_d & dataMissingPacket_d &             -- 13 (39)
-                readOverflow_d & readOverflow_set_d & dFIFO_underflow_d &           -- 14 (53)
-                vm_rd_en_d &                                                        -- 1 (54)
-                missing_count_d & duplicate_count_d & early_or_late_count_d & pre_latch_on_count_d & input_packets_d;  -- 40 (94)
+    -- Every signal is wired directly to its own bit(s) of an ILA probe (no intermediate vectors), so the
+    -- signal names appear in the ILA probe file (.ltx) instead of probe1[114:0] etc.
+    -- Bit 0 of each probe is the first signal listed.
 
     ila_a : ila_ct1_a
     port map (
-        clk    => i_clk,
-        probe0 => trig,
-        probe1 => a_probe1,
-        probe2 => a_probe2,
-        probe3 => a_probe3
+        clk => i_clk,
+        probe0(0) => chk_err,
+        probe0(1) => chk_err_vc_jump,
+        probe0(2) => chk_err_pc_jump,
+        probe0(3) => chk_err_group_start,
+        probe0(4) => chk_err_group_len,
+        probe0(5) => chk_err_dup,
+        probe0(6) => aw_overflow_d,
+        probe0(7) => ovf_event,
+        probe0(8) => dataMissing_d,
+        probe0(9) => vm_rd_zero_d,
+        probe0(10) => readOverflow_d,
+        probe0(11) => o_sof_d,
+        probe0(12) => o_sofFull_d,
+        probe0(13) => valid_d,
+        probe0(14) => vm_dup_d,
+        probe0(15) => data_rst_d,
+        probe1(15 downto 0) => vc_d,
+        probe1(47 downto 16) => pc_d(31 downto 0),
+        probe1(52 downto 48) => fsm_dbg_d,
+        probe1(54 downto 53) => ct_buffer_d,
+        probe1(55) => drop_packet_d,
+        probe1(56) => ct_eq_current_d,
+        probe1(57) => ct_eq_next_d,
+        probe1(58) => ct_eq_previous_d,
+        probe1(59) => waiting_to_latch_on_d,
+        probe1(60) => running_d,
+        probe1(62 downto 61) => current_wr_buffer_d,
+        probe1(64 downto 63) => current_rd_buffer_d,
+        probe1(65) => first_readout_d,
+        probe1(72 downto 66) => packet_count_in_buffer_d,
+        probe1(80 downto 73) => wr_integration_d,
+        probe1(88 downto 81) => rd_integration_d,
+        probe1(89) => trigger_readout_d,
+        probe1(90) => awfifo_wrEn_d,
+        probe1(91) => awfifo_empty_d,
+        probe1(92) => awfifo2_empty_d,
+        probe1(93) => awStop_d,
+        probe1(103 downto 94) => awfifo_wrDataCount_d,
+        probe1(113 downto 104) => awfifo2_wrDataCount_d,
+        probe2(4 downto 0) => chk_err_sticky,
+        probe2(20 downto 5) => chk_err_count,
+        probe2(28 downto 21) => chk_delta_vc,
+        probe2(36 downto 29) => chk_delta_pc,
+        probe2(37) => chk_learned,
+        probe2(53 downto 38) => chk_vc_first,
+        probe2(69 downto 54) => chk_vc_last,
+        probe3(3 downto 0) => chk_valid_width,
+        probe3(4) => chk_multi_clk_valid,
+        probe3(20 downto 5) => chk_valid_gap,
+        probe3(36 downto 21) => chk_valid_gap_min,
+        probe3(56 downto 37) => since_rst,
+        probe3(72 downto 57) => ovf_count,
+        probe3(73) => rst_d,
+        probe3(74) => shared_rst_d,
+        probe3(75) => full_reset_d,
+        probe3(76) => seen_data_rst,
+        probe3(84 downto 77) => valid_before_rst_count,
+        probe3(85) => ovf_first_seen,
+        probe3(90 downto 86) => ovf_first_fsm,
+        probe3(110 downto 91) => ovf_first_since_rst,
+        probe3(114 downto 111) => ovf_first_width,
+        probe3(130 downto 115) => ovf_first_gap,
+        probe3(131) => ovf_first_seen_rst,
+        probe3(134 downto 132) => ovf_first_rst_flags,
+        probe3(135) => ovf_first_waiting,
+        probe3(147 downto 136) => ovf_first_vc,
+        probe3(154 downto 148) => ovf_first_pc
     );
 
     ila_b : ila_ct1_b
     port map (
-        clk    => i_clk,
-        probe0 => trig,
-        probe1 => b_probe1,
-        probe2 => b_probe2,
-        probe3 => b_probe3
+        clk => i_clk,
+        probe0(0) => chk_err,
+        probe0(1) => chk_err_vc_jump,
+        probe0(2) => chk_err_pc_jump,
+        probe0(3) => chk_err_group_start,
+        probe0(4) => chk_err_group_len,
+        probe0(5) => chk_err_dup,
+        probe0(6) => aw_overflow_d,
+        probe0(7) => ovf_event,
+        probe0(8) => dataMissing_d,
+        probe0(9) => vm_rd_zero_d,
+        probe0(10) => readOverflow_d,
+        probe0(11) => o_sof_d,
+        probe0(12) => o_sofFull_d,
+        probe0(13) => valid_d,
+        probe0(14) => vm_dup_d,
+        probe0(15) => data_rst_d,
+        probe1(0) => vm_set_en_d,
+        probe1(21 downto 1) => vm_set_addr_d,
+        probe1(22) => vm_clr_en_d,
+        probe1(43 downto 23) => vm_clr_addr_d,
+        probe1(44) => vm_rd_en_aligned,
+        probe1(65 downto 45) => vm_rd_addr_aligned,
+        probe1(66) => vm_rd_data_d,
+        probe1(67) => vm_rstActive_d,
+        probe1(73 downto 68) => vm_set_hwm_d,
+        probe1(79 downto 74) => vm_clear_hwm_d,
+        probe1(87 downto 80) => vm_dbg_d,
+        probe2(0) => m01_aw_valid_d,
+        probe2(1) => m01_awready_d,
+        probe2(22 downto 2) => m01_aw_addr_d,
+        probe2(23) => m01_ar_valid_d,
+        probe2(24) => m01_arready_d,
+        probe2(48 downto 25) => m01_ar_addr_d,
+        probe2(52 downto 49) => m01_ar_len_d,
+        probe2(53) => m01_r_valid_d,
+        probe2(54) => m01_r_last_d,
+        probe2(56 downto 55) => m01_r_resp_d,
+        probe2(57) => m01_rready_d,
+        probe2(89 downto 58) => m01_rst_dbg_d,
+        probe2(90) => m02_aw_valid_d,
+        probe2(91) => m02_awready_d,
+        probe2(92) => m02_ar_valid_d,
+        probe2(93) => m02_arready_d,
+        probe2(94) => m02_r_valid_d,
+        probe2(95) => m02_r_last_d,
+        probe2(97 downto 96) => m02_r_resp_d,
+        probe2(98) => m02_rready_d,
+        probe2(101 downto 99) => m02_rst_dbg_d,
+        probe3(0) => o_valid_d,
+        probe3(1) => o_lastChannel_d,
+        probe3(13 downto 2) => meta_virtualChannel_d,
+        probe3(15 downto 14) => meta_ctFrame_d,
+        probe3(23 downto 16) => meta_integration_d,
+        probe3(27 downto 24) => dataMissingVC_d,
+        probe3(35 downto 28) => dataMissingPacket_d,
+        probe3(36) => readOverflow_set_d,
+        probe3(48 downto 37) => dFIFO_underflow_d,
+        probe3(49) => vm_rd_en_d,
+        probe3(57 downto 50) => missing_count_d,
+        probe3(65 downto 58) => duplicate_count_d,
+        probe3(73 downto 66) => early_or_late_count_d,
+        probe3(81 downto 74) => pre_latch_on_count_d,
+        probe3(89 downto 82) => input_packets_d
     );
+
 
 end Behavioral;
