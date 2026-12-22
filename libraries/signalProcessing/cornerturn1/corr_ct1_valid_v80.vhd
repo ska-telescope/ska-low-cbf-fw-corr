@@ -32,7 +32,10 @@ entity corr_ct1_valid_v80 is
         i_clearValid : in std_logic; -- There must be at least one idle clock between clear requests.
         -- Read contents, fixed 5 clock latency
         i_readAddr : in std_logic_vector(20 downto 0);
-        o_readData : out std_logic
+        o_readData : out std_logic;
+        -- Status
+        o_set_hwm : out std_logic_vector(5 downto 0);
+        o_clear_hwm : out std_logic_vector(5 downto 0)
     );
 end corr_ct1_valid_v80;
 
@@ -56,12 +59,12 @@ architecture Behavioral of corr_ct1_valid_v80 is
 
     signal set_fifo_dout : std_logic_vector(20 downto 0);
     signal set_fifo_empty, set_fifo_full : std_logic;
-    signal set_fifo_wr_data_count : std_logic_vector(4 downto 0);
+    signal set_fifo_wr_data_count : std_logic_vector(5 downto 0);
     signal set_fifo_rd_en : std_logic;
 
     signal clear_fifo_dout : std_logic_vector(20 downto 0);
     signal clear_fifo_empty, clear_fifo_full : std_logic;
-    signal clear_fifo_wr_data_count : std_logic_vector(4 downto 0);
+    signal clear_fifo_wr_data_count : std_logic_vector(5 downto 0);
     signal clear_fifo_rd_en : std_logic;
     
     signal addrbLowDel1 : std_logic_vector(5 downto 0);
@@ -72,6 +75,7 @@ architecture Behavioral of corr_ct1_valid_v80 is
     
     type setclear_fsm_type is (idle, read_set_fifo, get_set_addr, wait_set_data0, wait_set_Data1, get_set_data, set_bit, read_clear_fifo, get_clear_addr, wait_clear_data0, wait_clear_Data1, get_clear_data, clear_bit);
     signal setclear_fsm : setclear_fsm_type := idle;
+    signal set_fifo_hwm, clear_fifo_hwm : std_logic_vector(5 downto 0);
     
 begin
     
@@ -84,7 +88,7 @@ begin
         ECC_MODE => "no_ecc",       -- String
         FIFO_MEMORY_TYPE => "distributed", -- String
         FIFO_READ_LATENCY => 1,     -- DECIMAL
-        FIFO_WRITE_DEPTH => 16,     -- DECIMAL
+        FIFO_WRITE_DEPTH => 32,     -- DECIMAL
         FULL_RESET_VALUE => 0,      -- DECIMAL
         PROG_EMPTY_THRESH => 10,    -- DECIMAL
         PROG_FULL_THRESH => 10,     -- DECIMAL
@@ -95,7 +99,7 @@ begin
         USE_ADV_FEATURES => "0004", -- String; 0x0004 only enables the write data count.
         WAKEUP_TIME => 0,           -- DECIMAL
         WRITE_DATA_WIDTH => 21,     -- DECIMAL
-        WR_DATA_COUNT_WIDTH => 5    -- DECIMAL
+        WR_DATA_COUNT_WIDTH => 6    -- DECIMAL
     ) port map (
         almost_empty => open,   -- 1-bit output: Almost Empty : When asserted, this signal indicates that only one more read can be performed before the FIFO goes to empty.
         almost_full => open,    -- 1-bit output: Almost Full: When asserted, this signal indicates that only one more write can be performed before the FIFO is full.
@@ -131,7 +135,7 @@ begin
         ECC_MODE => "no_ecc",       -- String
         FIFO_MEMORY_TYPE => "distributed", -- String
         FIFO_READ_LATENCY => 1,     -- DECIMAL
-        FIFO_WRITE_DEPTH => 16,     -- DECIMAL
+        FIFO_WRITE_DEPTH => 32,     -- DECIMAL
         FULL_RESET_VALUE => 0,      -- DECIMAL
         PROG_EMPTY_THRESH => 10,    -- DECIMAL
         PROG_FULL_THRESH => 10,     -- DECIMAL
@@ -142,7 +146,7 @@ begin
         USE_ADV_FEATURES => "0004", -- String; 0x0004 only enables the write data count.
         WAKEUP_TIME => 0,           -- DECIMAL
         WRITE_DATA_WIDTH => 21,     -- DECIMAL
-        WR_DATA_COUNT_WIDTH => 5    -- DECIMAL
+        WR_DATA_COUNT_WIDTH => 6    -- DECIMAL
     ) port map (
         almost_empty => open,   -- 1-bit output: Almost Empty : When asserted, this signal indicates that only one more read can be performed before the FIFO goes to empty.
         almost_full => open,    -- 1-bit output: Almost Full: When asserted, this signal indicates that only one more write can be performed before the FIFO is full.
@@ -179,6 +183,20 @@ begin
     process(i_clk)
     begin
         if rising_edge(i_clk) then
+            
+            if i_rst = '1' then
+                set_fifo_hwm <= (others => '0');
+                clear_fifo_hwm <= (others => '0');
+            else
+                if unsigned(set_fifo_wr_data_count) > unsigned(set_fifo_hwm) then
+                    set_fifo_hwm <= set_fifo_wr_data_count;
+                end if;
+                if unsigned(clear_fifo_wr_data_count) > unsigned(clear_fifo_hwm) then
+                    clear_fifo_hwm <= clear_fifo_wr_data_count;
+                end if;
+            end if;
+            o_set_hwm <= set_fifo_hwm;
+            o_clear_hwm <= clear_fifo_hwm;
             
             if i_rst = '1' then
                 wea(0) <= '0';

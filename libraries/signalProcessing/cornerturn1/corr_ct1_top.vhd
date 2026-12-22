@@ -484,6 +484,7 @@ architecture Behavioral of corr_ct1_top is
     signal missing_history : std_logic_vector(31 downto 0);
     signal dataMissingVC : std_logic_vector(3 downto 0);  -- which of the 12 VCs being processed was missing
     signal dataMissingPacket : std_logic_vector(7 downto 0);
+    signal set_hwm, clear_hwm : std_logic_vector(5 downto 0);
     
 begin
     
@@ -724,7 +725,10 @@ begin
             config_ro.status <= status;
             config_ro.status2(31 downto 5) <= status2(31 downto 5);
             config_ro.status2(4 downto 0) <= ar_fsm_dbg;
-            config_ro.status3 <= poly_dbg0;
+            config_ro.status3(5 downto 0) <= set_hwm;
+            config_ro.status3(15 downto 6) <= (others => '0');
+            config_ro.status3(21 downto 16) <= clear_hwm;
+            config_ro.status3(31 downto 22) <= (others => '0');
             config_ro.status4 <= poly_dbg1;
             
             if data_rst = '1' then
@@ -1688,7 +1692,10 @@ begin
             i_clearValid => validMemWrEn,      -- in std_logic;
             -- Read contents
             i_readAddr => validMemReadAddr(20 downto 0),    -- in(20:0)
-            o_readData => validMemReadData     -- out std_logic;
+            o_readData => validMemReadData,     -- out std_logic;
+            -- status - high water mark for the set and clear fifos; fifos are 32 deep.
+            o_set_hwm   => set_hwm, -- : out std_logic_vector(5 downto 0);
+            o_clear_hwm => clear_hwm --: out std_logic_vector(5 downto 0)
         );
 
         readout : entity ct_lib.corr_ct1_readout_v80
