@@ -533,7 +533,8 @@ i_correlator_core : entity correlator_lib.correlator_core
         g_SIMULATION                => FALSE,  -- when true, the 100GE core is disabled and instead the lbus comes from the top level pins
         g_USE_META                  => FALSE,    -- Put meta data into the memory in place of the actual data, to make it easier to find bugs in the corner turn.
         -- GLOBAL GENERICS for PERENTIE LOGIC
-        g_DEBUG_ILA                 => TRUE,
+        g_DEBUG_ILA                 => FALSE,  -- the ila_0 IP is 128 bits wide, but the ila_0 components in correlator_core and packet_player are 192 bits wide, so leave this FALSE
+        g_CT1_DEBUG_ILA             => TRUE,   -- corner turn 1 debug ILAs (ila_ct1_a, ila_ct1_b)
 
         g_FIRMWARE_MAJOR_VERSION    => C_FIRMWARE_MAJOR_VERSION,
         g_FIRMWARE_MINOR_VERSION    => C_FIRMWARE_MINOR_VERSION,

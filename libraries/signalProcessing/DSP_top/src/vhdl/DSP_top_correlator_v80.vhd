@@ -41,6 +41,7 @@ use xpm.vcomponents.all;
 entity DSP_top_correlator_v80 is
     generic (
         g_DEBUG_ILA              : boolean := false;
+        g_CT1_DEBUG_ILA          : boolean := false;  -- 2 debug ILAs in corner turn 1
         -- Each SPS packet is 2048 time samples @ 1080ns/sample. The second stage corner turn only supports
         -- a value for g_LFAA_BLOCKS_PER_FRAME of 128.
         -- 128 packets per frame = (1080 ns) * (2048 samples/packet) * 128 packets = 
@@ -555,7 +556,7 @@ begin
     
     LFAA_FB_CT : entity CT_lib.corr_ct1_top
     generic map (
-         g_CT1_DEBUG_ILA         => g_DEBUG_ILA,           -- 2 ILAs in corner turn 1, 16384 deep. See corr_ct1_debug_ila.vhd
+         g_CT1_DEBUG_ILA         => g_CT1_DEBUG_ILA,       -- 2 ILAs in corner turn 1, 16384 deep. See corr_ct1_debug_ila.vhd
          g_INCLUDE_SPS_MONITOR   => g_INCLUDE_SPS_MONITOR  -- If sps monitor is included, HBM ILA is removed
     ) port map (
         -- shared memory interface clock (300 MHz)

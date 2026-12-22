@@ -42,6 +42,7 @@ ENTITY correlator_core IS
         g_USE_META   : boolean := FALSE;    -- Put meta data into the memory in place of the actual data, to make it easier to find bugs in the corner turn.
         -- GLOBAL GENERICS for PERENTIE LOGIC
         g_DEBUG_ILA                : boolean := FALSE;
+        g_CT1_DEBUG_ILA            : boolean := FALSE;  -- 2 debug ILAs in corner turn 1 (corr_ct1_debug_ila.vhd), independent of g_DEBUG_ILA
         g_SPS_PACKETS_PER_FRAME    : integer := 128;  -- Number of SPS packets per frame.
         g_FIRMWARE_MAJOR_VERSION   : std_logic_vector(15 downto 0) := x"0000";
         g_FIRMWARE_MINOR_VERSION   : std_logic_vector(15 downto 0) := x"0001";
@@ -686,6 +687,7 @@ begin
    dsp_topi : entity dsp_top_lib.DSP_top_correlator_v80
    generic map (
        g_DEBUG_ILA             => g_DEBUG_ILA,
+       g_CT1_DEBUG_ILA         => g_CT1_DEBUG_ILA,
        g_SPS_PACKETS_PER_FRAME => g_SPS_PACKETS_PER_FRAME, -- for a single virtual channel, nominal value is 128 = 283 ms frames.
        g_USE_META              => g_USE_META,
        g_CORRELATORS           => g_CORRELATORS,  -- number of correlator blocks to instantiate.

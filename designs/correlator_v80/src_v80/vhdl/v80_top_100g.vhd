@@ -534,6 +534,7 @@ i_correlator_core : entity correlator_lib.correlator_core
         g_USE_META                  => FALSE,    -- Put meta data into the memory in place of the actual data, to make it easier to find bugs in the corner turn.
         -- GLOBAL GENERICS for PERENTIE LOGIC
         g_DEBUG_ILA                 => FALSE,
+        g_CT1_DEBUG_ILA             => TRUE,   -- corner turn 1 debug ILAs (ila_ct1_a, ila_ct1_b)
 
         g_FIRMWARE_MAJOR_VERSION    => C_FIRMWARE_MAJOR_VERSION,
         g_FIRMWARE_MINOR_VERSION    => C_FIRMWARE_MINOR_VERSION,
